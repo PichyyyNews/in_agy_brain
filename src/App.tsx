@@ -7,11 +7,9 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  FileText,
   Folder,
   FolderOpen,
   GitBranch,
-  ListTree,
   Minus,
   PanelLeft,
   Search,
@@ -29,7 +27,7 @@ import {
   ProjectGroup,
 } from "./types";
 
-type DetailTab = "graph" | "timeline" | "artifacts" | "raw";
+type DetailTab = "graph" | "timeline" | "raw";
 
 const appWindow = getCurrentWindow();
 
@@ -46,8 +44,6 @@ export default function App() {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>("graph");
-  const [selectedArtifactIdx, setSelectedArtifactIdx] = useState(0);
-
   const [expandedThinking, setExpandedThinking] = useState<Set<number>>(new Set());
   const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
   const [expandedGeneric, setExpandedGeneric] = useState<Set<number>>(new Set());
@@ -107,7 +103,7 @@ export default function App() {
     setSelectedId(id);
     setDetail(null);
     setLoadingDetail(true);
-    setSelectedArtifactIdx(0);
+    setActiveTab("graph");
     setExpandedThinking(new Set());
     setExpandedTools(new Set());
     setExpandedGeneric(new Set());
@@ -369,69 +365,65 @@ export default function App() {
             </div>
           ) : (
             <>
-              {/* Detail Header */}
-              <div className="flex flex-col gap-2.5 px-6 pt-4 pb-3 border-b border-white/[0.06] shrink-0">
-                <div className="flex flex-col gap-1">
-                  <h1 className="text-base font-semibold text-zinc-100 truncate">
+              {/* Unified Minimal Header */}
+              <div className="flex items-center justify-between gap-4 px-6 py-3 border-b border-white/[0.06] shrink-0">
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <h1 className="text-sm font-semibold text-zinc-100 truncate">
                     {selectedSummary.title}
                   </h1>
-                  <div className="flex items-center gap-2 text-xs text-zinc-500">
+                  <div className="flex items-center gap-2 text-[11px] text-zinc-500 truncate">
                     <span>{selectedSummary.workspace_name}</span>
                     <span>·</span>
                     <span className="font-mono select-text">{selectedSummary.id}</span>
+                    {detail && (
+                      <>
+                        <span>·</span>
+                        <span>{detail.steps.length} steps</span>
+                        {detail.artifacts.length > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>{detail.artifacts.length} artifacts</span>
+                          </>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("graph")}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      activeTab === "graph"
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
-                    }`}
-                  >
-                    <GitBranch className="w-3.5 h-3.5" />
-                    <span>Graph</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("timeline")}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      activeTab === "timeline"
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
-                    }`}
-                  >
-                    <ListTree className="w-3.5 h-3.5" />
-                    <span>Timeline ({detail?.steps.length ?? 0})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("artifacts")}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      activeTab === "artifacts"
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Artifacts ({detail?.artifacts.length ?? 0})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("raw")}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      activeTab === "raw"
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Terminal className="w-3.5 h-3.5" />
-                    <span>Raw Logs ({detail?.raw_lines.length ?? 0})</span>
-                  </button>
-                </div>
+                {activeTab !== "graph" && (
+                  <div className="flex items-center gap-1 bg-zinc-900 border border-white/[0.06] rounded-lg p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("graph")}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-zinc-300 hover:bg-zinc-800 transition-colors"
+                    >
+                      <GitBranch className="w-3.5 h-3.5" />
+                      <span>Graph</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("timeline")}
+                      className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                        activeTab === "timeline"
+                          ? "bg-zinc-800 text-zinc-100"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      List
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("raw")}
+                      className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                        activeTab === "raw"
+                          ? "bg-zinc-800 text-zinc-100"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      Raw
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Detail Body */}
@@ -440,7 +432,12 @@ export default function App() {
                   Loading conversation…
                 </div>
               ) : activeTab === "graph" ? (
-                <BrainGraph steps={detail?.steps ?? []} />
+                <BrainGraph
+                  steps={detail?.steps ?? []}
+                  artifacts={detail?.artifacts ?? []}
+                  rawLines={detail?.raw_lines ?? []}
+                  onSwitchToLinear={() => setActiveTab("timeline")}
+                />
               ) : activeTab === "timeline" ? (
                 <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 select-text">
                   {!detail || detail.steps.length === 0 ? (
@@ -612,42 +609,6 @@ export default function App() {
                         );
                       })}
                     </div>
-                  )}
-                </div>
-              ) : activeTab === "artifacts" ? (
-                <div className="flex-1 min-h-0 flex flex-col p-6 gap-4">
-                  {!detail || detail.artifacts.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
-                      No artifacts or scratch files in this conversation.
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap gap-1.5 shrink-0">
-                        {detail.artifacts.map((art, idx) => (
-                          <button
-                            key={art.name}
-                            type="button"
-                            onClick={() => setSelectedArtifactIdx(idx)}
-                            className={`px-2.5 py-1 rounded-md text-xs border border-white/[0.06] transition-colors ${
-                              idx === selectedArtifactIdx
-                                ? "bg-zinc-800 text-zinc-100"
-                                : "bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
-                            }`}
-                          >
-                            {art.name}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex-1 min-h-0 overflow-y-auto pr-2 select-text">
-                        <div className="max-w-3xl">
-                          <MarkdownView
-                            content={
-                              detail.artifacts[selectedArtifactIdx]?.content ?? ""
-                            }
-                          />
-                        </div>
-                      </div>
-                    </>
                   )}
                 </div>
               ) : (
