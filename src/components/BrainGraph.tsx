@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -13,15 +13,13 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  ArrowDown,
+  ArrowUp,
   Brain,
-  ChevronDown,
-  ChevronRight,
   FileCode2,
   FileText,
   ListTree,
-  Maximize2,
   MessageSquare,
-  Minimize2,
   Scan,
   Terminal,
   User,
@@ -48,11 +46,9 @@ interface BrainNodeData extends Record<string, unknown> {
   fullContent: string;
   rawJson?: string;
   meta?: string;
+  inTokens?: number;
+  outTokens?: number;
   isJson?: boolean;
-  collapsible?: boolean;
-  collapsed?: boolean;
-  branchCount?: number;
-  onToggleCollapse?: () => void;
 }
 
 interface ParsedToolCall {
@@ -74,7 +70,14 @@ interface TurnBucket {
   responses: string[];
   responseRaw: string[];
   model: string | null;
+  totalInTokens: number;
   totalOutTokens: number;
+}
+
+function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return `${n}`;
 }
 
 function extractTouchedPath(prettyJson: string): string | null {
@@ -148,6 +151,7 @@ function groupStepsIntoTurns(
         responses: [],
         responseRaw: [],
         model: null,
+        totalInTokens: 0,
         totalOutTokens: 0,
       };
       pendingToolIndex = 0;
@@ -165,12 +169,14 @@ function groupStepsIntoTurns(
         responses: [],
         responseRaw: [],
         model: null,
+        totalInTokens: 0,
         totalOutTokens: 0,
       };
       pendingToolIndex = 0;
     }
 
     if (step.model) current.model = step.model;
+    if (step.input_tokens) current.totalInTokens += step.input_tokens;
     if (step.output_tokens) current.totalOutTokens += step.output_tokens;
 
     if (step.step_type === "PLANNER_RESPONSE") {
@@ -191,13 +197,11 @@ function groupStepsIntoTurns(
         current.responses.push(step.content.trim());
         current.responseRaw.push(rawLine);
       }
-    } else {
-      // Tool result / GENERIC / RUN_COMMAND output: attach to next pending tool in this turn
-      if (pendingToolIndex < current.tools.length) {
-        current.tools[pendingToolIndex].resultContent = step.content || "(empty)";
-        current.tools[pendingToolIndex].resultRaw = rawLine;
-        pendingToolIndex++;
-      }
+    } else if (pendingToolIndex < current.tools.length) {
+      current.tools[pendingToolIndex].resultContent =
+        step.content || "(empty)";
+      current.tools[pendingToolIndex].resultRaw = rawLine;
+      pendingToolIndex++;
     }
   }
 
@@ -213,6 +217,32 @@ function truncateText(text: string, maxLen: number): string {
 
 function basenameOf(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() || path;
+}
+
+function TokenBadge({
+  inTokens,
+  outTokens,
+}: {
+  inTokens?: number;
+  outTokens?: number;
+}) {
+  if (!inTokens && !outTokens) return null;
+  return (
+    <span className="inline-flex items-center gap-2 text-[10px] font-mono">
+      {inTokens ? (
+        <span className="inline-flex items-center gap-0.5 text-emerald-400">
+          <ArrowDown className="w-2.5 h-2.5" />
+          {formatTokens(inTokens)}
+        </span>
+      ) : null}
+      {outTokens ? (
+        <span className="inline-flex items-center gap-0.5 text-rose-400">
+          <ArrowUp className="w-2.5 h-2.5" />
+          {formatTokens(outTokens)}
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 function BrainNodeCard({ data, selected }: NodeProps<Node<BrainNodeData>>) {
@@ -236,7 +266,7 @@ function BrainNodeCard({ data, selected }: NodeProps<Node<BrainNodeData>>) {
   return (
     <div
       className={`${
-        isCompact ? "w-[210px]" : "w-[236px]"
+        isCompact ? "w-[200px]" : "w-[236px]"
       } rounded-xl border px-3 py-2.5 transition-colors cursor-pointer ${
         selected
           ? "bg-zinc-900 border-zinc-400/60"
@@ -249,12 +279,6 @@ function BrainNodeCard({ data, selected }: NodeProps<Node<BrainNodeData>>) {
         position={Position.Left}
         className="!w-1.5 !h-1.5 !bg-zinc-600 !border-none"
       />
-      <Handle
-        id="top"
-        type="target"
-        position={Position.Top}
-        className="!w-1.5 !h-1.5 !bg-zinc-600 !border-none"
-      />
 
       <div className="flex items-center justify-between gap-2 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -263,27 +287,7 @@ function BrainNodeCard({ data, selected }: NodeProps<Node<BrainNodeData>>) {
             {data.title}
           </span>
         </div>
-
-        {data.collapsible && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              data.onToggleCollapse?.();
-            }}
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-900 border border-white/[0.06] text-[10px] text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 shrink-0"
-            title={data.collapsed ? "Expand turn" : "Collapse turn"}
-          >
-            {data.collapsed && data.branchCount ? (
-              <span>+{data.branchCount}</span>
-            ) : null}
-            {data.collapsed ? (
-              <ChevronRight className="w-3 h-3" />
-            ) : (
-              <ChevronDown className="w-3 h-3" />
-            )}
-          </button>
-        )}
+        <TokenBadge inTokens={data.inTokens} outTokens={data.outTokens} />
       </div>
 
       {data.preview && (
@@ -304,12 +308,6 @@ function BrainNodeCard({ data, selected }: NodeProps<Node<BrainNodeData>>) {
         position={Position.Right}
         className="!w-1.5 !h-1.5 !bg-zinc-600 !border-none"
       />
-      <Handle
-        id="bottom"
-        type="source"
-        position={Position.Bottom}
-        className="!w-1.5 !h-1.5 !bg-zinc-600 !border-none"
-      />
     </div>
   );
 }
@@ -323,325 +321,270 @@ interface BrainGraphInnerProps {
   onSwitchToLinear?: () => void;
 }
 
-const INITIAL_VIEWPORT = { x: 24, y: 24, zoom: 0.85 };
-
 function BrainGraphInner({
   steps,
   artifacts,
   rawLines,
   onSwitchToLinear,
 }: BrainGraphInnerProps) {
-  const { fitView, setViewport } = useReactFlow();
+  const { fitView } = useReactFlow();
   const turns = useMemo(
     () => groupStepsIntoTurns(steps, rawLines),
     [steps, rawLines]
   );
 
-  const [collapsedTurns, setCollapsedTurns] = useState<Set<number>>(() => {
-    const initial = new Set<number>();
-    if (turns.length > 6) {
-      for (let i = 3; i < turns.length; i++) {
-        initial.add(turns[i].turnNumber);
-      }
-    }
-    return initial;
-  });
-
-  const [selectedNodeData, setSelectedNodeData] = useState<BrainNodeData | null>(
-    null
-  );
+  const [selectedTurnNum, setSelectedTurnNum] = useState<number>(1);
+  const [selectedNodeData, setSelectedNodeData] =
+    useState<BrainNodeData | null>(null);
   const [drawerMode, setDrawerMode] = useState<"formatted" | "raw">("formatted");
 
   useEffect(() => {
-    const initial = new Set<number>();
-    if (turns.length > 6) {
-      for (let i = 3; i < turns.length; i++) {
-        initial.add(turns[i].turnNumber);
-      }
-    }
-    setCollapsedTurns(initial);
+    setSelectedTurnNum(turns[0]?.turnNumber ?? 1);
     setSelectedNodeData(null);
     setDrawerMode("formatted");
-    setViewport(INITIAL_VIEWPORT, { duration: 0 });
-  }, [turns, setViewport]);
+  }, [turns]);
 
-  const toggleTurn = useCallback((turnNumber: number) => {
-    setCollapsedTurns((prev) => {
-      const next = new Set(prev);
-      if (next.has(turnNumber)) next.delete(turnNumber);
-      else next.add(turnNumber);
-      return next;
-    });
-  }, []);
-
-  const expandAll = useCallback(() => setCollapsedTurns(new Set()), []);
-  const collapseAll = useCallback(
-    () => setCollapsedTurns(new Set(turns.map((t) => t.turnNumber))),
-    [turns]
+  const activeTurn = useMemo(
+    () =>
+      turns.find((t) => t.turnNumber === selectedTurnNum) ?? turns[0] ?? null,
+    [turns, selectedTurnNum]
   );
 
   const { nodes, edges } = useMemo(() => {
+    if (!activeTurn) return { nodes: [], edges: [] };
+
     const builtNodes: Node<BrainNodeData>[] = [];
     const builtEdges: Edge[] = [];
-    const fileNodeMap = new Map<string, { id: string; label: string; path: string; isArtifact: boolean; content?: string }>();
-
-    let cursorY = 30;
     const edgeStyle = { stroke: "rgba(255,255,255,0.16)", strokeWidth: 1.25 };
-    const spineEdgeStyle = { stroke: "rgba(255,255,255,0.22)", strokeWidth: 1.5 };
     const fileEdgeStyle = {
-      stroke: "rgba(255,255,255,0.18)",
+      stroke: "rgba(255,255,255,0.20)",
       strokeWidth: 1.15,
       strokeDasharray: "4 4",
     };
 
-    let prevUserNodeId: string | null = null;
+    const hasThoughts = activeTurn.thoughts.length > 0;
+    const hasTools = activeTurn.tools.length > 0;
+    const hasResponse = activeTurn.responses.length > 0;
 
-    // Pre-register session artifacts
-    for (const art of artifacts) {
-      fileNodeMap.set(art.name, {
-        id: `artifact-${art.name}`,
-        label: art.name,
-        path: art.relative_path,
-        isArtifact: true,
-        content: art.content,
-      });
-    }
+    const rowHeight = Math.max(130, activeTurn.tools.length * 88 + 24);
+    const centerY = 36 + (rowHeight - 90) / 2;
 
-    for (const turn of turns) {
-      const isCollapsed = collapsedTurns.has(turn.turnNumber);
-      const hasThoughts = turn.thoughts.length > 0;
-      const hasTools = turn.tools.length > 0;
-      const hasResponse = turn.responses.length > 0;
-      const branchCount = (hasThoughts ? 1 : 0) + turn.tools.length;
+    const userId = `turn-${activeTurn.turnNumber}-user`;
+    builtNodes.push({
+      id: userId,
+      type: "brainNode",
+      position: { x: 24, y: centerY },
+      data: {
+        kind: "user",
+        turnNumber: activeTurn.turnNumber,
+        title: `Turn #${activeTurn.turnNumber} · Prompt`,
+        preview: truncateText(activeTurn.userPrompt, 90),
+        fullContent: activeTurn.userPrompt,
+        rawJson: activeTurn.userRaw,
+        meta: activeTurn.userTime || undefined,
+      },
+    });
 
-      const userId = `turn-${turn.turnNumber}-user`;
-      const rowHeight = isCollapsed
-        ? 110
-        : Math.max(120, turn.tools.length * 88 + 32);
-      const centerY = cursorY + (rowHeight - 90) / 2;
+    let prevStageIds: string[] = [userId];
+    let nextX = 300;
 
+    if (hasThoughts) {
+      const thoughtId = `turn-${activeTurn.turnNumber}-thought`;
+      const combinedThought = activeTurn.thoughts.join("\n\n---\n\n");
       builtNodes.push({
-        id: userId,
+        id: thoughtId,
         type: "brainNode",
-        position: { x: 40, y: centerY },
+        position: { x: nextX, y: centerY },
         data: {
-          kind: "user",
-          turnNumber: turn.turnNumber,
-          title: `Turn #${turn.turnNumber} · Prompt`,
-          preview: truncateText(turn.userPrompt, 90),
-          fullContent: turn.userPrompt,
-          rawJson: turn.userRaw,
-          meta: turn.userTime || undefined,
-          collapsible: branchCount > 0,
-          collapsed: isCollapsed,
-          branchCount,
-          onToggleCollapse: () => toggleTurn(turn.turnNumber),
+          kind: "thought",
+          turnNumber: activeTurn.turnNumber,
+          title: `Thought (${activeTurn.thoughts.length})`,
+          preview: truncateText(combinedThought, 90),
+          fullContent: combinedThought,
         },
       });
-
-      // Dimension 1: Vertical Turn-to-Turn Spine
-      if (prevUserNodeId) {
+      for (const src of prevStageIds) {
         builtEdges.push({
-          id: `spine-${prevUserNodeId}->${userId}`,
-          source: prevUserNodeId,
-          sourceHandle: "bottom",
-          target: userId,
-          targetHandle: "top",
+          id: `${src}->${thoughtId}`,
+          source: src,
+          sourceHandle: "right",
+          target: thoughtId,
+          targetHandle: "left",
           type: "smoothstep",
-          style: spineEdgeStyle,
+          style: edgeStyle,
         });
       }
-      prevUserNodeId = userId;
-
-      // Dimension 2: In-Turn Execution Flow
-      let prevStageIds: string[] = [userId];
-      let nextX = 330;
-
-      if (!isCollapsed && hasThoughts) {
-        const thoughtId = `turn-${turn.turnNumber}-thought`;
-        const combinedThought = turn.thoughts.join("\n\n---\n\n");
-        builtNodes.push({
-          id: thoughtId,
-          type: "brainNode",
-          position: { x: nextX, y: centerY },
-          data: {
-            kind: "thought",
-            turnNumber: turn.turnNumber,
-            title: `Thought (${turn.thoughts.length})`,
-            preview: truncateText(combinedThought, 90),
-            fullContent: combinedThought,
-          },
-        });
-        for (const src of prevStageIds) {
-          builtEdges.push({
-            id: `${src}->${thoughtId}`,
-            source: src,
-            sourceHandle: "right",
-            target: thoughtId,
-            targetHandle: "left",
-            type: "smoothstep",
-            style: edgeStyle,
-          });
-        }
-        prevStageIds = [thoughtId];
-        nextX += 290;
-      }
-
-      if (!isCollapsed && hasTools) {
-        const toolEndIds: string[] = [];
-        const hasAnyResult = turn.tools.some((t) => t.resultContent !== null);
-
-        turn.tools.forEach((tool, idx) => {
-          const toolId = `turn-${turn.turnNumber}-tool-${idx}`;
-          const toolY = cursorY + idx * 88;
-          builtNodes.push({
-            id: toolId,
-            type: "brainNode",
-            position: { x: nextX, y: toolY },
-            data: {
-              kind: "tool",
-              turnNumber: turn.turnNumber,
-              title: tool.name,
-              preview: tool.subtitle || "Click to inspect arguments",
-              fullContent: tool.payload,
-              rawJson: tool.payload,
-              isJson: true,
-            },
-          });
-
-          for (const src of prevStageIds) {
-            builtEdges.push({
-              id: `${src}->${toolId}`,
-              source: src,
-              sourceHandle: "right",
-              target: toolId,
-              targetHandle: "left",
-              type: "smoothstep",
-              style: edgeStyle,
-            });
-          }
-
-          let tailId = toolId;
-          if (tool.resultContent !== null) {
-            const resId = `turn-${turn.turnNumber}-res-${idx}`;
-            builtNodes.push({
-              id: resId,
-              type: "brainNode",
-              position: { x: nextX + 290, y: toolY },
-              data: {
-                kind: "tool_result",
-                turnNumber: turn.turnNumber,
-                title: "Output",
-                preview: truncateText(tool.resultContent, 90),
-                fullContent: tool.resultContent,
-                rawJson: tool.resultRaw ?? undefined,
-              },
-            });
-            builtEdges.push({
-              id: `${toolId}->${resId}`,
-              source: toolId,
-              sourceHandle: "right",
-              target: resId,
-              targetHandle: "left",
-              type: "smoothstep",
-              style: edgeStyle,
-            });
-            tailId = resId;
-          }
-
-          // Dimension 3: Tool -> Touched File / Artifact Node
-          if (tool.touchedPath) {
-            const normKey = tool.touchedPath.toLowerCase();
-            const base = basenameOf(tool.touchedPath);
-            if (!fileNodeMap.has(normKey)) {
-              // Check if matches a known artifact
-              const matchingArt = artifacts.find(
-                (a) => a.name.toLowerCase() === base.toLowerCase()
-              );
-              fileNodeMap.set(normKey, {
-                id: `file-${fileNodeMap.size}`,
-                label: base,
-                path: tool.touchedPath,
-                isArtifact: Boolean(matchingArt),
-                content: matchingArt?.content,
-              });
-            }
-            const fileEntry = fileNodeMap.get(normKey)!;
-            builtEdges.push({
-              id: `file-edge-${toolId}->${fileEntry.id}`,
-              source: toolId,
-              sourceHandle: "right",
-              target: fileEntry.id,
-              targetHandle: "left",
-              type: "smoothstep",
-              style: fileEdgeStyle,
-            });
-          }
-
-          toolEndIds.push(tailId);
-        });
-
-        prevStageIds = toolEndIds;
-        nextX += hasAnyResult ? 580 : 290;
-      }
-
-      if (hasResponse) {
-        const respId = `turn-${turn.turnNumber}-resp`;
-        const combinedResp = turn.responses.join("\n\n");
-        builtNodes.push({
-          id: respId,
-          type: "brainNode",
-          position: { x: isCollapsed ? 330 : nextX, y: centerY },
-          data: {
-            kind: "response",
-            turnNumber: turn.turnNumber,
-            title: "Response",
-            preview: truncateText(combinedResp, 90),
-            fullContent: combinedResp,
-            rawJson: turn.responseRaw.join("\n"),
-            meta: turn.model
-              ? `${turn.model}${turn.totalOutTokens ? ` · ${turn.totalOutTokens} tok` : ""}`
-              : undefined,
-          },
-        });
-        for (const src of prevStageIds) {
-          builtEdges.push({
-            id: `${src}->${respId}`,
-            source: src,
-            sourceHandle: "right",
-            target: respId,
-            targetHandle: "left",
-            type: "smoothstep",
-            style: edgeStyle,
-          });
-        }
-      }
-
-      cursorY += rowHeight + 32;
+      prevStageIds = [thoughtId];
+      nextX += 280;
     }
 
-    // Place deduplicated File & Artifact nodes in a clean right-hand column
-    const fileX = 1480;
-    let fileY = 30;
-    for (const entry of fileNodeMap.values()) {
+    const touchedFiles = new Map<
+      string,
+      { id: string; label: string; path: string; isArtifact: boolean; content?: string; toolIds: string[] }
+    >();
+
+    if (hasTools) {
+      const toolEndIds: string[] = [];
+      const hasAnyResult = activeTurn.tools.some(
+        (t) => t.resultContent !== null
+      );
+
+      activeTurn.tools.forEach((tool, idx) => {
+        const toolId = `turn-${activeTurn.turnNumber}-tool-${idx}`;
+        const toolY = 36 + idx * 88;
+        builtNodes.push({
+          id: toolId,
+          type: "brainNode",
+          position: { x: nextX, y: toolY },
+          data: {
+            kind: "tool",
+            turnNumber: activeTurn.turnNumber,
+            title: tool.name,
+            preview: tool.subtitle || "Click to inspect arguments",
+            fullContent: tool.payload,
+            rawJson: tool.payload,
+            isJson: true,
+          },
+        });
+
+        for (const src of prevStageIds) {
+          builtEdges.push({
+            id: `${src}->${toolId}`,
+            source: src,
+            sourceHandle: "right",
+            target: toolId,
+            targetHandle: "left",
+            type: "smoothstep",
+            style: edgeStyle,
+          });
+        }
+
+        let tailId = toolId;
+        if (tool.resultContent !== null) {
+          const resId = `turn-${activeTurn.turnNumber}-res-${idx}`;
+          builtNodes.push({
+            id: resId,
+            type: "brainNode",
+            position: { x: nextX + 280, y: toolY },
+            data: {
+              kind: "tool_result",
+              turnNumber: activeTurn.turnNumber,
+              title: "Output",
+              preview: truncateText(tool.resultContent, 90),
+              fullContent: tool.resultContent,
+              rawJson: tool.resultRaw ?? undefined,
+            },
+          });
+          builtEdges.push({
+            id: `${toolId}->${resId}`,
+            source: toolId,
+            sourceHandle: "right",
+            target: resId,
+            targetHandle: "left",
+            type: "smoothstep",
+            style: edgeStyle,
+          });
+          tailId = resId;
+        }
+
+        if (tool.touchedPath) {
+          const normKey = tool.touchedPath.toLowerCase();
+          const base = basenameOf(tool.touchedPath);
+          if (!touchedFiles.has(normKey)) {
+            const matchingArt = artifacts.find(
+              (a) => a.name.toLowerCase() === base.toLowerCase()
+            );
+            touchedFiles.set(normKey, {
+              id: `file-${touchedFiles.size}`,
+              label: base,
+              path: tool.touchedPath,
+              isArtifact: Boolean(matchingArt),
+              content: matchingArt?.content,
+              toolIds: [],
+            });
+          }
+          touchedFiles.get(normKey)!.toolIds.push(toolId);
+        }
+
+        toolEndIds.push(tailId);
+      });
+
+      prevStageIds = toolEndIds;
+      nextX += hasAnyResult ? 560 : 280;
+    }
+
+    if (hasResponse) {
+      const respId = `turn-${activeTurn.turnNumber}-resp`;
+      const combinedResp = activeTurn.responses.join("\n\n");
+      builtNodes.push({
+        id: respId,
+        type: "brainNode",
+        position: { x: nextX, y: centerY },
+        data: {
+          kind: "response",
+          turnNumber: activeTurn.turnNumber,
+          title: "Response",
+          preview: truncateText(combinedResp, 90),
+          fullContent: combinedResp,
+          rawJson: activeTurn.responseRaw.join("\n"),
+          meta: activeTurn.model ?? undefined,
+          inTokens: activeTurn.totalInTokens || undefined,
+          outTokens: activeTurn.totalOutTokens || undefined,
+        },
+      });
+      for (const src of prevStageIds) {
+        builtEdges.push({
+          id: `${src}->${respId}`,
+          source: src,
+          sourceHandle: "right",
+          target: respId,
+          targetHandle: "left",
+          type: "smoothstep",
+          style: edgeStyle,
+        });
+      }
+      nextX += 280;
+    }
+
+    // Place touched files & artifacts neatly at the right of this turn's flow
+    let fileY = 36;
+    for (const entry of touchedFiles.values()) {
       builtNodes.push({
         id: entry.id,
         type: "brainNode",
-        position: { x: fileX, y: fileY },
+        position: { x: nextX, y: fileY },
         data: {
           kind: entry.isArtifact ? "artifact" : "file",
-          turnNumber: 0,
+          turnNumber: activeTurn.turnNumber,
           title: entry.label,
           preview: entry.path,
           fullContent: entry.content ?? `File path:\n\`${entry.path}\``,
           meta: entry.isArtifact ? "Artifact" : "Workspace File",
         },
       });
-      fileY += 96;
+      for (const tid of entry.toolIds) {
+        builtEdges.push({
+          id: `file-edge-${tid}->${entry.id}`,
+          source: tid,
+          sourceHandle: "right",
+          target: entry.id,
+          targetHandle: "left",
+          type: "smoothstep",
+          style: fileEdgeStyle,
+        });
+      }
+      fileY += 90;
     }
 
     return { nodes: builtNodes, edges: builtEdges };
-  }, [turns, artifacts, collapsedTurns, toggleTurn]);
+  }, [activeTurn, artifacts]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fitView({ padding: 0.16, duration: 180 });
+    }, 20);
+    return () => clearTimeout(t);
+  }, [activeTurn?.turnNumber, fitView]);
 
   if (turns.length === 0) {
     return (
@@ -653,32 +596,82 @@ function BrainGraphInner({
 
   return (
     <div className="flex-1 min-h-0 flex w-full relative overflow-hidden">
+      {/* Left/Middle: Turn Timeline Rail */}
+      <div className="w-[310px] h-full border-r border-white/[0.06] flex flex-col bg-[#09090b] shrink-0">
+        <div className="px-4 py-2.5 border-b border-white/[0.06] flex items-center justify-between">
+          <span className="text-[11px] font-medium text-zinc-400">
+            Timeline ({turns.length} turns)
+          </span>
+          {artifacts.length > 0 && (
+            <span className="text-[11px] text-zinc-500">
+              {artifacts.length} artifacts
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-1.5">
+          {turns.map((turn) => {
+            const isSelected = turn.turnNumber === activeTurn?.turnNumber;
+            const respPreview = turn.responses[0]
+              ? truncateText(turn.responses[0], 75)
+              : "";
+
+            return (
+              <button
+                key={turn.turnNumber}
+                type="button"
+                onClick={() => {
+                  setSelectedTurnNum(turn.turnNumber);
+                  setSelectedNodeData(null);
+                }}
+                className={`flex flex-col gap-1.5 p-2.5 rounded-xl border text-left transition-colors ${
+                  isSelected
+                    ? "bg-zinc-900 border-white/[0.14]"
+                    : "bg-transparent border-transparent hover:bg-zinc-900/50 hover:border-white/[0.06]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="text-[11px] font-semibold text-zinc-200">
+                    Turn #{turn.turnNumber}
+                  </span>
+                  <TokenBadge
+                    inTokens={turn.totalInTokens}
+                    outTokens={turn.totalOutTokens}
+                  />
+                </div>
+
+                <p className="text-xs text-zinc-300 line-clamp-2 leading-snug">
+                  {turn.userPrompt}
+                </p>
+
+                {respPreview && (
+                  <p className="text-[11px] text-zinc-500 line-clamp-1">
+                    {respPreview}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2 text-[10px] text-zinc-500">
+                  {turn.thoughts.length > 0 && (
+                    <span>{turn.thoughts.length} thought</span>
+                  )}
+                  {turn.tools.length > 0 && (
+                    <span>{turn.tools.length} tools</span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Right: Focused 1-Turn Graph */}
       <div className="flex-1 h-full relative">
-        {/* Top-right floating controls */}
         <div className="absolute top-3 right-3 z-10 flex items-center gap-1 bg-zinc-900/90 border border-white/[0.08] rounded-lg p-1 backdrop-blur">
           <button
             type="button"
-            onClick={expandAll}
+            onClick={() => fitView({ padding: 0.16, duration: 200 })}
             className="flex items-center gap-1 px-2 py-1 rounded text-[11px] text-zinc-300 hover:bg-zinc-800 transition-colors"
-            title="Expand all turns"
-          >
-            <Maximize2 className="w-3 h-3" />
-            <span>Expand</span>
-          </button>
-          <button
-            type="button"
-            onClick={collapseAll}
-            className="flex items-center gap-1 px-2 py-1 rounded text-[11px] text-zinc-300 hover:bg-zinc-800 transition-colors"
-            title="Collapse all turns"
-          >
-            <Minimize2 className="w-3 h-3" />
-            <span>Collapse</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => fitView({ padding: 0.15, duration: 250 })}
-            className="flex items-center gap-1 px-2 py-1 rounded text-[11px] text-zinc-300 hover:bg-zinc-800 transition-colors"
-            title="Fit entire graph"
+            title="Fit Turn Graph"
           >
             <Scan className="w-3 h-3" />
             <span>Fit</span>
@@ -688,7 +681,7 @@ function BrainGraphInner({
               type="button"
               onClick={onSwitchToLinear}
               className="flex items-center gap-1 px-2 py-1 rounded text-[11px] text-zinc-300 hover:bg-zinc-800 transition-colors border-l border-white/[0.06] ml-0.5 pl-2.5"
-              title="Linear Timeline & Raw Logs"
+              title="Full Linear Transcript & Raw Logs"
             >
               <ListTree className="w-3 h-3" />
               <span>List</span>
@@ -700,12 +693,13 @@ function BrainGraphInner({
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
-          defaultViewport={INITIAL_VIEWPORT}
           onNodeClick={(_, node) => {
             setSelectedNodeData(node.data);
             setDrawerMode("formatted");
           }}
-          minZoom={0.2}
+          fitView
+          fitViewOptions={{ padding: 0.16 }}
+          minZoom={0.25}
           maxZoom={1.8}
           proOptions={{ hideAttribution: true }}
         >
@@ -718,20 +712,21 @@ function BrainGraphInner({
         </ReactFlow>
       </div>
 
-      {/* Right-side Node Detail Drawer with Formatted / Raw Log toggle */}
+      {/* Right-side Node Detail Drawer */}
       {selectedNodeData && (
-        <aside className="w-[430px] h-full bg-[#09090b] border-l border-white/[0.06] flex flex-col shrink-0">
+        <aside className="w-[410px] h-full bg-[#09090b] border-l border-white/[0.06] flex flex-col shrink-0">
           <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06] gap-2">
             <div className="flex flex-col min-w-0">
               <span className="text-xs font-semibold text-zinc-100 truncate">
                 {selectedNodeData.title}
               </span>
-              <span className="text-[11px] text-zinc-500">
-                {selectedNodeData.turnNumber > 0
-                  ? `Turn #${selectedNodeData.turnNumber}`
-                  : "Session Resource"}
-                {selectedNodeData.meta ? ` · ${selectedNodeData.meta}` : ""}
-              </span>
+              <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+                <span>Turn #{selectedNodeData.turnNumber}</span>
+                <TokenBadge
+                  inTokens={selectedNodeData.inTokens}
+                  outTokens={selectedNodeData.outTokens}
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">

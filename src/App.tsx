@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -78,6 +80,17 @@ export default function App() {
   }, [projects]);
 
   const selectedSummary = selectedId ? summaryMap.get(selectedId) ?? null : null;
+
+  const sessionTokens = useMemo(() => {
+    if (!detail) return { inTokens: 0, outTokens: 0 };
+    let inTokens = 0;
+    let outTokens = 0;
+    for (const step of detail.steps) {
+      if (step.input_tokens) inTokens += step.input_tokens;
+      if (step.output_tokens) outTokens += step.output_tokens;
+    }
+    return { inTokens, outTokens };
+  }, [detail]);
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -383,6 +396,21 @@ export default function App() {
                           <>
                             <span>·</span>
                             <span>{detail.artifacts.length} artifacts</span>
+                          </>
+                        )}
+                        {(sessionTokens.inTokens > 0 || sessionTokens.outTokens > 0) && (
+                          <>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-2 font-mono">
+                              <span className="inline-flex items-center gap-0.5 text-emerald-400">
+                                <ArrowDown className="w-3 h-3" />
+                                {sessionTokens.inTokens.toLocaleString()}
+                              </span>
+                              <span className="inline-flex items-center gap-0.5 text-rose-400">
+                                <ArrowUp className="w-3 h-3" />
+                                {sessionTokens.outTokens.toLocaleString()}
+                              </span>
+                            </span>
                           </>
                         )}
                       </>
