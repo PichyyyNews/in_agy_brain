@@ -1,12 +1,13 @@
 use std::collections::HashSet;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
     AnyElement, Context, Div, ElementId, FocusHandle, Image, ImageFormat, ImageSource,
-    InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Render, Rgba,
-    StatefulInteractiveElement, Styled, StyledImage, Window, WindowControlArea, div, img,
-    prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, ObjectFit,
+    ParentElement, Render, Rgba, StatefulInteractiveElement, Styled, StyledImage, Window,
+    WindowControlArea, div, img, list, prelude::FluentBuilder, px, uniform_list,
 };
 use lucide_icons::Icon;
 
@@ -33,14 +34,30 @@ enum DetailTab {
     RawLogs,
 }
 
+#[derive(Clone)]
+enum SidebarRow {
+    Project {
+        name: String,
+        count: usize,
+        is_collapsed: bool,
+    },
+    Conversation {
+        id: String,
+        title: String,
+        short_time: String,
+    },
+}
+
 /// Root view for the Inagy Antigravity Brain Viewer application.
 pub struct BrainViewerApp {
     brain_dir: Option<PathBuf>,
     projects: Vec<ProjectGroup>,
     collapsed_projects: HashSet<String>,
+    sidebar_rows: Vec<SidebarRow>,
     selected_id: Option<String>,
     selected_summary: Option<ConversationSummary>,
     detail: Option<ConversationDetail>,
+    timeline_list_state: ListState,
     active_tab: DetailTab,
     selected_artifact_idx: usize,
     expanded_tools: HashSet<(usize, usize)>,
@@ -69,13 +86,15 @@ impl BrainViewerApp {
             APP_TITLEBAR_ICON_PNG.to_vec(),
         ));
 
-        Self {
+        let mut app = Self {
             brain_dir,
             projects,
             collapsed_projects: HashSet::new(),
+            sidebar_rows: Vec::new(),
             selected_id: None,
             selected_summary: None,
             detail: None,
+            timeline_list_state: ListState::new(0, ListAlignment::Top, px(300.0)),
             active_tab: DetailTab::Timeline,
             selected_artifact_idx: 0,
             expanded_tools: HashSet::new(),
@@ -87,7 +106,50 @@ impl BrainViewerApp {
             focus_handle: cx.focus_handle(),
             titlebar_logo,
             sidebar_open: true,
+        };
+        app.rebuild_sidebar_rows();
+        app
+    }
+
+    fn rebuild_sidebar_rows(&mut self) {
+        let query = self.search_query.trim().to_lowercase();
+        let mut rows = Vec::new();
+
+        for proj in &self.projects {
+            let filtered: Vec<&ConversationSummary> = proj
+                .conversations
+                .iter()
+                .filter(|c| {
+                    query.is_empty()
+                        || c.title.to_lowercase().contains(&query)
+                        || proj.name.to_lowercase().contains(&query)
+                        || c.id.to_lowercase().contains(&query)
+                })
+                .collect();
+
+            if filtered.is_empty() {
+                continue;
+            }
+
+            let is_collapsed = query.is_empty() && self.collapsed_projects.contains(&proj.name);
+            rows.push(SidebarRow::Project {
+                name: proj.name.clone(),
+                count: filtered.len(),
+                is_collapsed,
+            });
+
+            if !is_collapsed {
+                for conv in filtered {
+                    rows.push(SidebarRow::Conversation {
+                        id: conv.id.clone(),
+                        title: conv.title.clone(),
+                        short_time: conv.short_time.clone(),
+                    });
+                }
+            }
         }
+
+        self.sidebar_rows = rows;
     }
 
     fn find_summary(&self, id: &str) -> Option<ConversationSummary> {
@@ -108,6 +170,8 @@ impl BrainViewerApp {
         };
 
         let detail = brain::load_conversation_detail(&summary.path);
+        self.timeline_list_state =
+            ListState::new(detail.steps.len(), ListAlignment::Top, px(300.0));
         self.selected_id = Some(id.clone());
         self.selected_summary = Some(summary);
         self.detail = Some(detail);
@@ -170,10 +234,12 @@ impl BrainViewerApp {
             "escape" => {
                 self.search_open = false;
                 self.search_query.clear();
+                self.rebuild_sidebar_rows();
                 cx.notify();
             }
             "backspace" => {
                 self.search_query.pop();
+                self.rebuild_sidebar_rows();
                 cx.notify();
             }
             _ => {
@@ -183,6 +249,7 @@ impl BrainViewerApp {
                     && !event.keystroke.modifiers.platform
                 {
                     self.search_query.push_str(ch);
+                    self.rebuild_sidebar_rows();
                     cx.notify();
                 }
             }
@@ -320,6 +387,7 @@ impl BrainViewerApp {
                                         } else {
                                             this.search_query.clear();
                                         }
+                                        this.rebuild_sidebar_rows();
                                         cx.notify();
                                     }))
                                     .child(lucide_icon(
@@ -394,8 +462,116 @@ impl BrainViewerApp {
             })
     }
 
+    fn render_sidebar_row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        match &self.sidebar_rows[ix] {
+            SidebarRow::Project {
+                name,
+                count,
+                is_collapsed,
+            } => {
+                let proj_name = name.clone();
+                let folder_icon = if *is_collapsed {
+                    Icon::Folder
+                } else {
+                    Icon::FolderOpen
+                };
+
+                div()
+                    .id(("proj-row", ix))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .h(px(28.0))
+                    .w_full()
+                    .px(px(8.0))
+                    .rounded(px(6.0))
+                    .hover(|s| s.bg(ZincDark::bg_elevated()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.collapsed_projects.contains(&proj_name) {
+                            this.collapsed_projects.remove(&proj_name);
+                        } else {
+                            this.collapsed_projects.insert(proj_name.clone());
+                        }
+                        this.rebuild_sidebar_rows();
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(7.0))
+                            .overflow_hidden()
+                            .child(lucide_icon(folder_icon, 13.0, ZincDark::text_secondary()))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(ZincDark::text_secondary())
+                                    .child(name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(ZincDark::text_muted())
+                            .child(format!("{count}")),
+                    )
+                    .into_any_element()
+            }
+            SidebarRow::Conversation {
+                id,
+                title,
+                short_time,
+            } => {
+                let conv_id = id.clone();
+                let is_selected = self.selected_id.as_deref() == Some(conv_id.as_str());
+
+                div()
+                    .id(ElementId::Name(format!("conv-row-{ix}").into()))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .h(px(28.0))
+                    .w_full()
+                    .pl(px(22.0))
+                    .pr(px(8.0))
+                    .rounded(px(7.0))
+                    .when(is_selected, |s| s.bg(ZincDark::bg_elevated()))
+                    .hover(|s| s.bg(ZincDark::bg_elevated()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.select_conversation(conv_id.clone(), true, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .text_xs()
+                            .text_color(if is_selected {
+                                ZincDark::text_primary()
+                            } else {
+                                ZincDark::text_secondary()
+                            })
+                            .child(title.clone()),
+                    )
+                    .when(!short_time.is_empty(), |s| {
+                        s.child(
+                            div()
+                                .text_xs()
+                                .text_color(ZincDark::text_muted())
+                                .child(short_time.clone()),
+                        )
+                    })
+                    .into_any_element()
+            }
+        }
+    }
+
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let query = self.search_query.trim().to_lowercase();
+        let row_count = self.sidebar_rows.len();
 
         div()
             .flex()
@@ -446,139 +622,17 @@ impl BrainViewerApp {
                     .child("Projects"),
             )
             .child(
-                div()
-                    .id("sidebar-scroll")
-                    .flex_1()
-                    .w_full()
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .children(self.projects.iter().enumerate().filter_map(|(proj_idx, proj)| {
-                        let filtered_convs: Vec<&ConversationSummary> = proj
-                            .conversations
-                            .iter()
-                            .filter(|c| {
-                                query.is_empty()
-                                    || c.title.to_lowercase().contains(&query)
-                                    || proj.name.to_lowercase().contains(&query)
-                                    || c.id.to_lowercase().contains(&query)
-                            })
-                            .collect();
-
-                        if filtered_convs.is_empty() {
-                            return None;
-                        }
-
-                        let proj_name = proj.name.clone();
-                        let is_collapsed =
-                            query.is_empty() && self.collapsed_projects.contains(&proj_name);
-                        let folder_icon = if is_collapsed {
-                            Icon::Folder
-                        } else {
-                            Icon::FolderOpen
-                        };
-
-                        Some(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.0))
-                                .child(
-                                    div()
-                                        .id(("proj", proj_idx))
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_between()
-                                        .px(px(8.0))
-                                        .py(px(5.0))
-                                        .rounded(px(6.0))
-                                        .hover(|s| s.bg(ZincDark::bg_elevated()))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            if this.collapsed_projects.contains(&proj_name) {
-                                                this.collapsed_projects.remove(&proj_name);
-                                            } else {
-                                                this.collapsed_projects.insert(proj_name.clone());
-                                            }
-                                            cx.notify();
-                                        }))
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_row()
-                                                .items_center()
-                                                .gap(px(7.0))
-                                                .child(lucide_icon(
-                                                    folder_icon,
-                                                    13.0,
-                                                    ZincDark::text_secondary(),
-                                                ))
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .font_weight(gpui::FontWeight::MEDIUM)
-                                                        .text_color(ZincDark::text_secondary())
-                                                        .child(proj.name.clone()),
-                                                ),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(ZincDark::text_muted())
-                                                .child(format!("{}", filtered_convs.len())),
-                                        ),
-                                )
-                                .when(!is_collapsed, |el| {
-                                    el.children(filtered_convs.into_iter().map(|conv| {
-                                        let conv_id = conv.id.clone();
-                                        let is_selected =
-                                            self.selected_id.as_deref() == Some(conv_id.as_str());
-
-                                        div()
-                                            .id(ElementId::Name(format!("conv-{conv_id}").into()))
-                                            .flex()
-                                            .flex_row()
-                                            .items_center()
-                                            .justify_between()
-                                            .gap(px(8.0))
-                                            .pl(px(22.0))
-                                            .pr(px(8.0))
-                                            .py(px(6.0))
-                                            .rounded(px(7.0))
-                                            .when(is_selected, |s| s.bg(ZincDark::bg_elevated()))
-                                            .hover(|s| s.bg(ZincDark::bg_elevated()))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.select_conversation(
-                                                    conv_id.clone(),
-                                                    true,
-                                                    cx,
-                                                );
-                                            }))
-                                            .child(
-                                                div()
-                                                    .flex_1()
-                                                    .overflow_hidden()
-                                                    .text_xs()
-                                                    .text_color(if is_selected {
-                                                        ZincDark::text_primary()
-                                                    } else {
-                                                        ZincDark::text_secondary()
-                                                    })
-                                                    .child(conv.title.clone()),
-                                            )
-                                            .when(!conv.short_time.is_empty(), |s| {
-                                                s.child(
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(ZincDark::text_muted())
-                                                        .child(conv.short_time.clone()),
-                                                )
-                                            })
-                                    }))
-                                }),
-                        )
-                    })),
+                uniform_list(
+                    "sidebar-list",
+                    row_count,
+                    cx.processor(|this, range: Range<usize>, _window, cx| {
+                        range
+                            .map(|ix| this.render_sidebar_row(ix, cx))
+                            .collect()
+                    }),
+                )
+                .flex_1()
+                .h_full(),
             )
     }
 
@@ -653,9 +707,9 @@ impl BrainViewerApp {
         container
             .child(self.render_detail_header(summary, steps_count, artifacts_count, raw_count, cx))
             .child(match self.active_tab {
-                DetailTab::Timeline => self.render_timeline_tab(detail, cx).into_any_element(),
+                DetailTab::Timeline => self.render_timeline_tab(detail, cx),
                 DetailTab::Artifacts => self.render_artifacts_tab(detail, cx).into_any_element(),
-                DetailTab::RawLogs => self.render_raw_logs_tab(detail).into_any_element(),
+                DetailTab::RawLogs => self.render_raw_logs_tab(detail, cx),
             })
     }
 
@@ -679,34 +733,26 @@ impl BrainViewerApp {
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .text_base()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(ZincDark::text_primary())
+                            .child(summary.title.clone()),
+                    )
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap(px(4.0))
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(ZincDark::text_primary())
-                                    .child(summary.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(8.0))
-                                    .text_xs()
-                                    .text_color(ZincDark::text_muted())
-                                    .child(summary.workspace_name.clone())
-                                    .child("·")
-                                    .child(summary.id.clone()),
-                            ),
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_xs()
+                            .text_color(ZincDark::text_muted())
+                            .child(summary.workspace_name.clone())
+                            .child("·")
+                            .child(summary.id.clone()),
                     ),
             )
             .child(
@@ -790,9 +836,9 @@ impl BrainViewerApp {
         detail: Option<&ConversationDetail>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let steps = detail.map(|d| d.steps.as_slice()).unwrap_or(&[]);
+        let steps_len = detail.map(|d| d.steps.len()).unwrap_or(0);
 
-        if steps.is_empty() {
+        if steps_len == 0 {
             return div()
                 .flex_1()
                 .flex()
@@ -804,21 +850,28 @@ impl BrainViewerApp {
                 .into_any_element();
         }
 
-        let mut step_cards = Vec::with_capacity(steps.len());
-        for step in steps {
-            step_cards.push(self.render_timeline_step(step, cx));
-        }
-
         div()
-            .id("timeline-scroll")
             .flex_1()
             .w_full()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
             .p(px(20.0))
-            .gap(px(12.0))
-            .children(step_cards)
+            .child(
+                list(
+                    self.timeline_list_state.clone(),
+                    cx.processor(|this, ix: usize, _window, cx| {
+                        let Some(detail) = &this.detail else {
+                            return div().into_any_element();
+                        };
+                        let Some(step) = detail.steps.get(ix) else {
+                            return div().into_any_element();
+                        };
+                        div()
+                            .pb(px(12.0))
+                            .child(this.render_timeline_step(step, cx))
+                            .into_any_element()
+                    }),
+                )
+                .size_full(),
+            )
             .into_any_element()
     }
 
@@ -1125,9 +1178,13 @@ impl BrainViewerApp {
             )
     }
 
-    fn render_raw_logs_tab(&self, detail: Option<&ConversationDetail>) -> AnyElement {
-        let lines = detail.map(|d| d.raw_lines.as_slice()).unwrap_or(&[]);
-        if lines.is_empty() {
+    fn render_raw_logs_tab(
+        &self,
+        detail: Option<&ConversationDetail>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let lines_len = detail.map(|d| d.raw_lines.len()).unwrap_or(0);
+        if lines_len == 0 {
             return div()
                 .flex_1()
                 .flex()
@@ -1140,25 +1197,40 @@ impl BrainViewerApp {
         }
 
         div()
-            .id("raw-logs-scroll")
             .flex_1()
             .w_full()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
             .p(px(20.0))
-            .gap(px(6.0))
-            .children(lines.iter().enumerate().map(|(i, line)| {
-                div()
-                    .p(px(10.0))
-                    .rounded(px(6.0))
-                    .bg(ZincDark::bg_surface())
-                    .border_1()
-                    .border_color(ZincDark::border())
-                    .text_xs()
-                    .text_color(ZincDark::text_secondary())
-                    .child(format!("[{}] {}", i + 1, line))
-            }))
+            .child(
+                uniform_list(
+                    "raw-logs-list",
+                    lines_len,
+                    cx.processor(|this, range: Range<usize>, _window, _cx| {
+                        let Some(detail) = &this.detail else {
+                            return Vec::new();
+                        };
+                        range
+                            .filter_map(|ix| {
+                                detail.raw_lines.get(ix).map(|line| {
+                                    let preview: String = line.chars().take(220).collect();
+                                    div()
+                                        .h(px(34.0))
+                                        .w_full()
+                                        .px(px(10.0))
+                                        .flex()
+                                        .items_center()
+                                        .overflow_hidden()
+                                        .border_b_1()
+                                        .border_color(ZincDark::border())
+                                        .text_xs()
+                                        .text_color(ZincDark::text_secondary())
+                                        .child(format!("[{}] {}", ix + 1, preview))
+                                })
+                            })
+                            .collect()
+                    }),
+                )
+                .size_full(),
+            )
             .into_any_element()
     }
 }
