@@ -29,6 +29,11 @@ import {
   X,
 } from "lucide-react";
 import { ArtifactFile, TimelineStep, UserProfile } from "../types";
+import {
+  formatCompactTokens,
+  resolveMaxContextTokens,
+  stepContextTokens,
+} from "../utils/contextWindow";
 import MarkdownView from "./MarkdownView";
 
 type BrainNodeKind =
@@ -75,6 +80,9 @@ interface TurnBucket {
   model: string | null;
   totalInTokens: number;
   totalOutTokens: number;
+  endContextTokens: number;
+  maxContextTokens: number;
+  contextPercent: number;
 }
 
 function formatTokens(n: number): string {
@@ -156,6 +164,9 @@ function groupStepsIntoTurns(
         model: null,
         totalInTokens: 0,
         totalOutTokens: 0,
+        endContextTokens: 0,
+        maxContextTokens: 1_000_000,
+        contextPercent: 0,
       };
       pendingToolIndex = 0;
       continue;
@@ -174,13 +185,27 @@ function groupStepsIntoTurns(
         model: null,
         totalInTokens: 0,
         totalOutTokens: 0,
+        endContextTokens: 0,
+        maxContextTokens: 1_000_000,
+        contextPercent: 0,
       };
       pendingToolIndex = 0;
     }
 
-    if (step.model) current.model = step.model;
+    if (step.model) {
+      current.model = step.model;
+      current.maxContextTokens = resolveMaxContextTokens(step.model);
+    }
     if (step.input_tokens) current.totalInTokens += step.input_tokens;
     if (step.output_tokens) current.totalOutTokens += step.output_tokens;
+    const ctx = stepContextTokens(step);
+    if (ctx > 0) {
+      current.endContextTokens = ctx;
+      current.contextPercent = Math.min(
+        100,
+        (ctx / current.maxContextTokens) * 100
+      );
+    }
 
     if (step.step_type === "PLANNER_RESPONSE") {
       if (step.thinking) {
@@ -711,12 +736,36 @@ function BrainGraphInner({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 text-[10px] text-zinc-500">
-                  {turn.thoughts.length > 0 && (
-                    <span>{turn.thoughts.length} thought</span>
-                  )}
-                  {turn.tools.length > 0 && (
-                    <span>{turn.tools.length} tools</span>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">
+                  <div className="flex items-center gap-2">
+                    {turn.thoughts.length > 0 && (
+                      <span>{turn.thoughts.length} thought</span>
+                    )}
+                    {turn.tools.length > 0 && (
+                      <span>{turn.tools.length} tools</span>
+                    )}
+                  </div>
+                  {turn.endContextTokens > 0 && (
+                    <div className="flex items-center gap-1.5 font-mono">
+                      <span>
+                        ctx {formatCompactTokens(turn.endContextTokens)} (
+                        {turn.contextPercent.toFixed(1)}%)
+                      </span>
+                      <span className="w-10 h-1 rounded-full bg-zinc-800 overflow-hidden inline-block">
+                        <span
+                          className={`block h-full rounded-full ${
+                            turn.contextPercent > 85
+                              ? "bg-rose-400"
+                              : turn.contextPercent > 65
+                              ? "bg-amber-400"
+                              : "bg-zinc-400"
+                          }`}
+                          style={{
+                            width: `${Math.max(2, turn.contextPercent)}%`,
+                          }}
+                        />
+                      </span>
+                    </div>
                   )}
                 </div>
               </div>

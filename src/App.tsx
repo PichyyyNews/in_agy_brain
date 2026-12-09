@@ -23,6 +23,10 @@ import {
 import BrainGraph from "./components/BrainGraph";
 import MarkdownView from "./components/MarkdownView";
 import {
+  computeSessionContext,
+  formatCompactTokens,
+} from "./utils/contextWindow";
+import {
   BrainIndex,
   ConversationDetail,
   ConversationSummary,
@@ -98,6 +102,11 @@ export default function App() {
     }
     return { inTokens, outTokens };
   }, [detail]);
+
+  const sessionContext = useMemo(
+    () => computeSessionContext(detail?.steps ?? []),
+    [detail]
+  );
 
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -416,6 +425,35 @@ export default function App() {
                               <span className="inline-flex items-center gap-0.5 text-rose-400">
                                 <ArrowUp className="w-3 h-3" />
                                 {sessionTokens.outTokens.toLocaleString()}
+                              </span>
+                            </span>
+                          </>
+                        )}
+                        {sessionContext.usedTokens > 0 && (
+                          <>
+                            <span>·</span>
+                            <span
+                              className="inline-flex items-center gap-1.5 font-mono"
+                              title={`Model: ${sessionContext.model ?? "unknown"}`}
+                            >
+                              <span className="text-zinc-400">
+                                ctx {formatCompactTokens(sessionContext.usedTokens)} /{" "}
+                                {formatCompactTokens(sessionContext.maxTokens)} (
+                                {sessionContext.percent.toFixed(1)}%)
+                              </span>
+                              <span className="w-16 h-1.5 rounded-full bg-zinc-800 overflow-hidden inline-block">
+                                <span
+                                  className={`block h-full rounded-full ${
+                                    sessionContext.percent > 85
+                                      ? "bg-rose-400"
+                                      : sessionContext.percent > 65
+                                      ? "bg-amber-400"
+                                      : "bg-zinc-300"
+                                  }`}
+                                  style={{
+                                    width: `${Math.max(2, sessionContext.percent)}%`,
+                                  }}
+                                />
                               </span>
                             </span>
                           </>
