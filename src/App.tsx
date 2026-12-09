@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import BrainGraph from "./components/BrainGraph";
+import ContextRing from "./components/ContextRing";
 import MarkdownView from "./components/MarkdownView";
 import {
   computeSessionContext,
@@ -436,24 +437,11 @@ export default function App() {
                               className="inline-flex items-center gap-1.5 font-mono"
                               title={`Model: ${sessionContext.model ?? "unknown"}`}
                             >
+                              <ContextRing percent={sessionContext.percent} size={15} strokeWidth={2} />
                               <span className="text-zinc-400">
                                 ctx {formatCompactTokens(sessionContext.usedTokens)} /{" "}
                                 {formatCompactTokens(sessionContext.maxTokens)} (
                                 {sessionContext.percent.toFixed(1)}%)
-                              </span>
-                              <span className="w-16 h-1.5 rounded-full bg-zinc-800 overflow-hidden inline-block">
-                                <span
-                                  className={`block h-full rounded-full ${
-                                    sessionContext.percent > 85
-                                      ? "bg-rose-400"
-                                      : sessionContext.percent > 65
-                                      ? "bg-amber-400"
-                                      : "bg-zinc-300"
-                                  }`}
-                                  style={{
-                                    width: `${Math.max(2, sessionContext.percent)}%`,
-                                  }}
-                                />
                               </span>
                             </span>
                           </>

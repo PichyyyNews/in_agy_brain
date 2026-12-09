@@ -34,6 +34,7 @@ import {
   resolveMaxContextTokens,
   stepContextTokens,
 } from "../utils/contextWindow";
+import ContextRing from "./ContextRing";
 import MarkdownView from "./MarkdownView";
 
 type BrainNodeKind =
@@ -747,23 +748,14 @@ function BrainGraphInner({
                   </div>
                   {turn.endContextTokens > 0 && (
                     <div className="flex items-center gap-1.5 font-mono">
+                      <ContextRing
+                        percent={turn.contextPercent}
+                        size={12}
+                        strokeWidth={1.75}
+                      />
                       <span>
-                        ctx {formatCompactTokens(turn.endContextTokens)} (
+                        {formatCompactTokens(turn.endContextTokens)} (
                         {turn.contextPercent.toFixed(1)}%)
-                      </span>
-                      <span className="w-10 h-1 rounded-full bg-zinc-800 overflow-hidden inline-block">
-                        <span
-                          className={`block h-full rounded-full ${
-                            turn.contextPercent > 85
-                              ? "bg-rose-400"
-                              : turn.contextPercent > 65
-                              ? "bg-amber-400"
-                              : "bg-zinc-400"
-                          }`}
-                          style={{
-                            width: `${Math.max(2, turn.contextPercent)}%`,
-                          }}
-                        />
                       </span>
                     </div>
                   )}
