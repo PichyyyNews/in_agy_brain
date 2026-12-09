@@ -10,6 +10,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  GitBranch,
   ListTree,
   Minus,
   PanelLeft,
@@ -19,61 +20,16 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import BrainGraph from "./components/BrainGraph";
 import MarkdownView from "./components/MarkdownView";
+import {
+  BrainIndex,
+  ConversationDetail,
+  ConversationSummary,
+  ProjectGroup,
+} from "./types";
 
-interface ConversationSummary {
-  id: string;
-  title: string;
-  workspace_name: string;
-  short_time: string;
-  sort_key: string;
-  step_count: number;
-  path: string;
-}
-
-interface ProjectGroup {
-  name: string;
-  conversations: ConversationSummary[];
-}
-
-interface BrainIndex {
-  brain_dir: string;
-  projects: ProjectGroup[];
-}
-
-interface ToolCallItem {
-  name: string;
-  payload_pretty: string;
-}
-
-interface TimelineStep {
-  step_index: number;
-  source: string;
-  step_type: string;
-  status: string;
-  created_at: string;
-  model: string | null;
-  input_tokens: number | null;
-  cache_read_tokens: number | null;
-  output_tokens: number | null;
-  thinking: string | null;
-  content: string;
-  tool_calls: ToolCallItem[];
-}
-
-interface ArtifactFile {
-  name: string;
-  relative_path: string;
-  content: string;
-}
-
-interface ConversationDetail {
-  steps: TimelineStep[];
-  artifacts: ArtifactFile[];
-  raw_lines: string[];
-}
-
-type DetailTab = "timeline" | "artifacts" | "raw";
+type DetailTab = "graph" | "timeline" | "artifacts" | "raw";
 
 const appWindow = getCurrentWindow();
 
@@ -89,7 +45,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>("timeline");
+  const [activeTab, setActiveTab] = useState<DetailTab>("graph");
   const [selectedArtifactIdx, setSelectedArtifactIdx] = useState(0);
 
   const [expandedThinking, setExpandedThinking] = useState<Set<number>>(new Set());
@@ -429,6 +385,18 @@ export default function App() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() => setActiveTab("graph")}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      activeTab === "graph"
+                        ? "bg-zinc-800 text-zinc-100"
+                        : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+                    }`}
+                  >
+                    <GitBranch className="w-3.5 h-3.5" />
+                    <span>Graph</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setActiveTab("timeline")}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                       activeTab === "timeline"
@@ -471,6 +439,8 @@ export default function App() {
                 <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
                   Loading conversation…
                 </div>
+              ) : activeTab === "graph" ? (
+                <BrainGraph steps={detail?.steps ?? []} />
               ) : activeTab === "timeline" ? (
                 <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 select-text">
                   {!detail || detail.steps.length === 0 ? (
