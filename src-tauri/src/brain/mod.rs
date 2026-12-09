@@ -4,17 +4,26 @@ mod loader;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+
 pub use loader::load_conversation_detail;
 
+/// Top-level index returned to the frontend.
+#[derive(Clone, Debug, Serialize)]
+pub struct BrainIndex {
+    pub brain_dir: String,
+    pub projects: Vec<ProjectGroup>,
+}
+
 /// A project/workspace group shown in the sidebar.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ProjectGroup {
     pub name: String,
     pub conversations: Vec<ConversationSummary>,
 }
 
 /// Summary metadata for a single Antigravity conversation.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ConversationSummary {
     pub id: String,
     pub title: String,
@@ -26,14 +35,14 @@ pub struct ConversationSummary {
 }
 
 /// Full loaded detail for a selected conversation.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct ConversationDetail {
     pub steps: Vec<TimelineStep>,
     pub artifacts: Vec<ArtifactFile>,
     pub raw_lines: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TimelineStep {
     pub step_index: usize,
     pub source: String,
@@ -49,13 +58,13 @@ pub struct TimelineStep {
     pub tool_calls: Vec<ToolCallItem>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ToolCallItem {
     pub name: String,
     pub payload_pretty: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ArtifactFile {
     pub name: String,
     pub relative_path: String,
