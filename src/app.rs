@@ -2,15 +2,25 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    Context, Image, ImageFormat, ImageSource, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage, Window,
-    WindowControlArea, div, img, prelude::FluentBuilder, px, svg,
+    Context, Div, Image, ImageFormat, ImageSource, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, Render, Rgba, StatefulInteractiveElement, Styled, StyledImage, Window,
+    WindowControlArea, div, img, prelude::FluentBuilder, px,
 };
+use lucide_icons::Icon;
 
 use crate::brain;
 use crate::theme::ZincDark;
 
 const APP_TITLEBAR_ICON_PNG: &[u8] = include_bytes!("../public/icon_nobg.png");
+
+fn lucide_icon(icon: Icon, size_px: f32, color: Rgba) -> Div {
+    div()
+        .font_family("lucide")
+        .text_size(px(size_px))
+        .line_height(px(size_px))
+        .text_color(color)
+        .child(char::from(icon).to_string())
+}
 
 /// Root view for the Inagy Antigravity Brain Viewer application.
 pub struct BrainViewerApp {
@@ -44,9 +54,9 @@ impl BrainViewerApp {
     fn render_titlebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_maximized = window.is_maximized();
         let max_icon = if is_maximized {
-            "icons/copy.svg"
+            Icon::Copy
         } else {
-            "icons/square.svg"
+            Icon::Square
         };
 
         div()
@@ -68,28 +78,31 @@ impl BrainViewerApp {
                     .pl(if cfg!(target_os = "macos") {
                         px(76.0)
                     } else {
-                        px(14.0)
+                        px(10.0)
                     })
                     .pr(px(10.0))
+                    .gap(px(4.0))
                     .child(
                         div()
+                            .id("brand-menu")
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(8.0))
-                            .window_control_area(WindowControlArea::Drag)
+                            .gap(px(5.0))
+                            .px(px(7.0))
+                            .py(px(4.0))
+                            .rounded(px(8.0))
+                            .hover(|s| s.bg(ZincDark::bg_elevated()))
                             .child(
                                 img(ImageSource::Image(self.titlebar_logo.clone()))
-                                    .size(px(20.0))
+                                    .size(px(18.0))
                                     .object_fit(ObjectFit::Contain),
                             )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(ZincDark::text_primary())
-                                    .child("Inagy"),
-                            ),
+                            .child(lucide_icon(
+                                Icon::ChevronDown,
+                                12.0,
+                                ZincDark::text_secondary(),
+                            )),
                     )
                     .child(
                         div()
@@ -99,21 +112,16 @@ impl BrainViewerApp {
                             .justify_center()
                             .size(px(26.0))
                             .rounded(px(6.0))
-                            .text_color(ZincDark::text_secondary())
-                            .hover(|s| {
-                                s.bg(ZincDark::bg_elevated())
-                                    .text_color(ZincDark::text_primary())
-                            })
+                            .hover(|s| s.bg(ZincDark::bg_elevated()))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.sidebar_open = !this.sidebar_open;
                                 cx.notify();
                             }))
-                            .child(
-                                svg()
-                                    .path("icons/panel-left.svg")
-                                    .size(px(15.0))
-                                    .text_color(ZincDark::text_secondary()),
-                            ),
+                            .child(lucide_icon(
+                                Icon::PanelLeft,
+                                15.0,
+                                ZincDark::text_secondary(),
+                            )),
                     ),
             )
             .child(
@@ -163,12 +171,11 @@ impl BrainViewerApp {
                                 .hover(|s| s.bg(ZincDark::bg_elevated()))
                                 .window_control_area(WindowControlArea::Min)
                                 .on_click(|_, window, _| window.minimize_window())
-                                .child(
-                                    svg()
-                                        .path("icons/minus.svg")
-                                        .size(px(14.0))
-                                        .text_color(ZincDark::text_secondary()),
-                                ),
+                                .child(lucide_icon(
+                                    Icon::Minus,
+                                    14.0,
+                                    ZincDark::text_secondary(),
+                                )),
                         )
                         .child(
                             div()
@@ -181,12 +188,7 @@ impl BrainViewerApp {
                                 .hover(|s| s.bg(ZincDark::bg_elevated()))
                                 .window_control_area(WindowControlArea::Max)
                                 .on_click(|_, window, _| window.zoom_window())
-                                .child(
-                                    svg()
-                                        .path(max_icon)
-                                        .size(px(13.0))
-                                        .text_color(ZincDark::text_secondary()),
-                                ),
+                                .child(lucide_icon(max_icon, 13.0, ZincDark::text_secondary())),
                         )
                         .child(
                             div()
@@ -199,12 +201,7 @@ impl BrainViewerApp {
                                 .hover(|s| s.bg(ZincDark::danger_hover()))
                                 .window_control_area(WindowControlArea::Close)
                                 .on_click(|_, window, _| window.remove_window())
-                                .child(
-                                    svg()
-                                        .path("icons/x.svg")
-                                        .size(px(14.0))
-                                        .text_color(ZincDark::text_secondary()),
-                                ),
+                                .child(lucide_icon(Icon::X, 14.0, ZincDark::text_secondary())),
                         ),
                 )
             })
