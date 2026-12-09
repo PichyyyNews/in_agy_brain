@@ -1,4 +1,4 @@
-use gpui::{Rgba, rgb};
+use gpui::{Rgba, rgb, rgba};
 
 /// Clean Zinc dark theme tokens inspired by the Antigravity shell.
 #[allow(dead_code)]
@@ -25,9 +25,9 @@ impl ZincDark {
         rgb(0x27272a)
     }
 
-    /// hairline borders (softer lighter zinc)
+    /// Ultra-subtle hairline border (white at ~6% opacity)
     pub fn border() -> Rgba {
-        rgb(0x34343b)
+        rgba(0xffffff0f)
     }
 
     /// zinc-100: primary foreground text
