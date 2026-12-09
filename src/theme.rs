@@ -25,9 +25,9 @@ impl ZincDark {
         rgb(0x27272a)
     }
 
-    /// zinc-800: hairline borders
+    /// hairline borders (softer lighter zinc)
     pub fn border() -> Rgba {
-        rgb(0x27272a)
+        rgb(0x34343b)
     }
 
     /// zinc-100: primary foreground text
@@ -43,11 +43,6 @@ impl ZincDark {
     /// zinc-500: muted labels & placeholders
     pub fn text_muted() -> Rgba {
         rgb(0x71717a)
-    }
-
-    /// zinc-300: clean monochrome badge text
-    pub fn text_badge() -> Rgba {
-        rgb(0xd4d4d8)
     }
 
     /// Close button hover destructive red
