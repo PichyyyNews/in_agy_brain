@@ -49,4 +49,19 @@ impl ZincDark {
     pub fn danger_hover() -> Rgba {
         rgb(0xdc2626)
     }
+
+    /// Subtle accent for user messages
+    pub fn accent_blue() -> Rgba {
+        rgb(0x60a5fa)
+    }
+
+    /// Subtle accent for thinking blocks
+    pub fn accent_amber() -> Rgba {
+        rgb(0xfbbf24)
+    }
+
+    /// Subtle accent for tool calls
+    pub fn accent_emerald() -> Rgba {
+        rgb(0x34d399)
+    }
 }

@@ -32,7 +32,7 @@ fn main() {
             ..Default::default()
         };
 
-        cx.open_window(options, |_, cx| cx.new(|_| BrainViewerApp::new()))
+        cx.open_window(options, |_, cx| cx.new(|cx| BrainViewerApp::new(cx)))
             .expect("failed to open main window");
     });
 }
