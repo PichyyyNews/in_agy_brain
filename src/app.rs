@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, Div, ElementId, FocusHandle, Image, ImageFormat, ImageSource,
-    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListState, ObjectFit,
-    ParentElement, Render, Rgba, StatefulInteractiveElement, Styled, StyledImage, Window,
-    WindowControlArea, div, img, list, prelude::FluentBuilder, px, uniform_list,
+    AnyElement, Context, Div, FocusHandle, Image, ImageFormat, ImageSource, InteractiveElement,
+    IntoElement, KeyDownEvent, ListAlignment, ListState, ObjectFit, ParentElement, Render, Rgba,
+    StatefulInteractiveElement, Styled, StyledImage, Window, WindowControlArea, div, img, list,
+    prelude::FluentBuilder, px, uniform_list,
 };
 use lucide_icons::Icon;
 
@@ -62,6 +62,8 @@ pub struct BrainViewerApp {
     selected_artifact_idx: usize,
     expanded_tools: HashSet<(usize, usize)>,
     expanded_thinking: HashSet<usize>,
+    expanded_content: HashSet<usize>,
+    loading_detail: bool,
     history: Vec<String>,
     history_idx: Option<usize>,
     search_open: bool,
@@ -99,6 +101,8 @@ impl BrainViewerApp {
             selected_artifact_idx: 0,
             expanded_tools: HashSet::new(),
             expanded_thinking: HashSet::new(),
+            expanded_content: HashSet::new(),
+            loading_detail: false,
             history: Vec::new(),
             history_idx: None,
             search_open: false,
@@ -169,23 +173,42 @@ impl BrainViewerApp {
             return;
         };
 
-        let detail = brain::load_conversation_detail(&summary.path);
-        self.timeline_list_state =
-            ListState::new(detail.steps.len(), ListAlignment::Top, px(300.0));
+        let path = summary.path.clone();
         self.selected_id = Some(id.clone());
         self.selected_summary = Some(summary);
-        self.detail = Some(detail);
+        self.detail = None;
+        self.loading_detail = true;
+        self.timeline_list_state = ListState::new(0, ListAlignment::Top, px(300.0));
         self.selected_artifact_idx = 0;
         self.expanded_tools.clear();
         self.expanded_thinking.clear();
+        self.expanded_content.clear();
 
         if push_history {
             if let Some(idx) = self.history_idx {
                 self.history.truncate(idx + 1);
             }
-            self.history.push(id);
+            self.history.push(id.clone());
             self.history_idx = Some(self.history.len() - 1);
         }
+
+        cx.spawn(async move |this, cx| {
+            let detail = cx
+                .background_executor()
+                .spawn(async move { brain::load_conversation_detail(&path) })
+                .await;
+
+            let _ = this.update(cx, |app, cx| {
+                if app.selected_id.as_deref() == Some(id.as_str()) {
+                    app.timeline_list_state =
+                        ListState::new(detail.steps.len(), ListAlignment::Top, px(300.0));
+                    app.detail = Some(detail);
+                    app.loading_detail = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
 
         cx.notify();
     }
@@ -529,7 +552,7 @@ impl BrainViewerApp {
                 let is_selected = self.selected_id.as_deref() == Some(conv_id.as_str());
 
                 div()
-                    .id(ElementId::Name(format!("conv-row-{ix}").into()))
+                    .id(("conv-row", ix))
                     .flex()
                     .flex_row()
                     .items_center()
@@ -549,6 +572,8 @@ impl BrainViewerApp {
                         div()
                             .flex_1()
                             .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
                             .text_xs()
                             .text_color(if is_selected {
                                 ZincDark::text_primary()
@@ -706,10 +731,24 @@ impl BrainViewerApp {
 
         container
             .child(self.render_detail_header(summary, steps_count, artifacts_count, raw_count, cx))
-            .child(match self.active_tab {
-                DetailTab::Timeline => self.render_timeline_tab(detail, cx),
-                DetailTab::Artifacts => self.render_artifacts_tab(detail, cx).into_any_element(),
-                DetailTab::RawLogs => self.render_raw_logs_tab(detail, cx),
+            .child(if self.loading_detail {
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_sm()
+                    .text_color(ZincDark::text_muted())
+                    .child("Loading conversation…")
+                    .into_any_element()
+            } else {
+                match self.active_tab {
+                    DetailTab::Timeline => self.render_timeline_tab(detail, cx),
+                    DetailTab::Artifacts => {
+                        self.render_artifacts_tab(detail, cx).into_any_element()
+                    }
+                    DetailTab::RawLogs => self.render_raw_logs_tab(detail, cx),
+                }
             })
     }
 
@@ -1090,11 +1129,47 @@ impl BrainViewerApp {
                 }))
             })
             .when(!step.content.is_empty(), |el| {
+                let is_long = step.content.chars().count() > 1200;
+                let content_expanded = self.expanded_content.contains(&step_idx);
+                let display_text = if is_long && !content_expanded {
+                    let truncated: String = step.content.chars().take(1200).collect();
+                    format!("{truncated}…")
+                } else {
+                    step.content.clone()
+                };
+
                 el.child(
                     div()
-                        .text_sm()
-                        .text_color(ZincDark::text_primary())
-                        .child(step.content.clone()),
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(ZincDark::text_primary())
+                                .child(display_text),
+                        )
+                        .when(is_long, |inner| {
+                            inner.child(
+                                div()
+                                    .id(("content-toggle", step_idx))
+                                    .text_xs()
+                                    .text_color(ZincDark::accent_blue())
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.expanded_content.contains(&step_idx) {
+                                            this.expanded_content.remove(&step_idx);
+                                        } else {
+                                            this.expanded_content.insert(step_idx);
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(if content_expanded {
+                                        "Show less"
+                                    } else {
+                                        "Show full content"
+                                    }),
+                            )
+                        }),
                 )
             })
             .into_any_element()
