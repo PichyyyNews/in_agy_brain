@@ -1,0 +1,27 @@
+mod app;
+mod brain;
+
+use gpui::{
+    App, AppContext, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px,
+    size,
+};
+
+use crate::app::BrainViewerApp;
+
+fn main() {
+    Application::new().run(|cx: &mut App| {
+        let bounds = Bounds::centered(None, size(px(1080.0), px(720.0)), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Inagy".into()),
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(12.0), px(12.0))),
+            }),
+            ..Default::default()
+        };
+
+        cx.open_window(options, |_, cx| cx.new(|_| BrainViewerApp::new()))
+            .expect("failed to open main window");
+    });
+}
