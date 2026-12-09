@@ -16,6 +16,8 @@ import {
   ArrowDown,
   ArrowUp,
   Brain,
+  ChevronDown,
+  ChevronRight,
   FileCode2,
   FileText,
   ListTree,
@@ -345,12 +347,16 @@ function BrainGraphInner({
   );
 
   const [selectedTurnNum, setSelectedTurnNum] = useState<number>(1);
+  const [expandedRailResponses, setExpandedRailResponses] = useState<Set<number>>(
+    new Set()
+  );
   const [selectedNodeData, setSelectedNodeData] =
     useState<BrainNodeData | null>(null);
   const [drawerMode, setDrawerMode] = useState<"formatted" | "raw">("formatted");
 
   useEffect(() => {
     setSelectedTurnNum(turns[0]?.turnNumber ?? 1);
+    setExpandedRailResponses(new Set());
     setSelectedNodeData(null);
     setDrawerMode("formatted");
   }, [turns]);
@@ -626,17 +632,17 @@ function BrainGraphInner({
         <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-1.5">
           {turns.map((turn) => {
             const isSelected = turn.turnNumber === activeTurn?.turnNumber;
-            const respPreview = turn.responses[0] ?? "";
+            const fullResp = turn.responses.join("\n\n");
+            const respExpanded = expandedRailResponses.has(turn.turnNumber);
 
             return (
-              <button
+              <div
                 key={turn.turnNumber}
-                type="button"
                 onClick={() => {
                   setSelectedTurnNum(turn.turnNumber);
                   setSelectedNodeData(null);
                 }}
-                className={`flex flex-col gap-1.5 p-2.5 rounded-xl border text-left transition-colors ${
+                className={`flex flex-col gap-1.5 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   isSelected
                     ? "bg-zinc-900 border-white/[0.14]"
                     : "bg-transparent border-transparent hover:bg-zinc-900/50 hover:border-white/[0.06]"
@@ -665,10 +671,44 @@ function BrainGraphInner({
                   {turn.userPrompt}
                 </p>
 
-                {respPreview && (
-                  <p className="text-[11px] text-zinc-500 whitespace-pre-wrap break-words leading-relaxed border-t border-white/[0.04] pt-1">
-                    {respPreview}
-                  </p>
+                {fullResp && (
+                  <div className="border-t border-white/[0.05] pt-1.5 flex flex-col gap-1">
+                    {respExpanded ? (
+                      <div className="text-[11px]">
+                        <MarkdownView content={fullResp} />
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-zinc-500 line-clamp-2 leading-snug">
+                        {truncateText(fullResp, 120)}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedRailResponses((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(turn.turnNumber))
+                            next.delete(turn.turnNumber);
+                          else next.add(turn.turnNumber);
+                          return next;
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-zinc-200 self-start"
+                    >
+                      {respExpanded ? (
+                        <>
+                          <ChevronDown className="w-3 h-3" />
+                          <span>Collapse response</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronRight className="w-3 h-3" />
+                          <span>Expand response</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
 
                 <div className="flex items-center gap-2 text-[10px] text-zinc-500">
@@ -679,7 +719,7 @@ function BrainGraphInner({
                     <span>{turn.tools.length} tools</span>
                   )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
