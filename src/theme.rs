@@ -1,15 +1,21 @@
 use gpui::{Rgba, rgb};
 
-/// Clean Zinc dark theme tokens (Tailwind Zinc palette).
+/// Clean Zinc dark theme tokens inspired by the Antigravity shell.
+#[allow(dead_code)]
 pub struct ZincDark;
 
 impl ZincDark {
-    /// zinc-950: main canvas & titlebar background
+    /// Unified shell color for Titlebar and Left Sidebar
+    pub fn bg_shell() -> Rgba {
+        rgb(0x161619)
+    }
+
+    /// zinc-950: main content canvas
     pub fn bg_base() -> Rgba {
         rgb(0x09090b)
     }
 
-    /// zinc-900: sidebar & elevated card surface
+    /// zinc-900: elevated card surface
     pub fn bg_surface() -> Rgba {
         rgb(0x18181b)
     }

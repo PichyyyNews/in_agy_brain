@@ -4,21 +4,20 @@ use std::sync::Arc;
 use gpui::{
     Context, Image, ImageFormat, ImageSource, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage, Window,
-    WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
+    WindowControlArea, div, img, prelude::FluentBuilder, px, svg,
 };
 
 use crate::brain;
 use crate::theme::ZincDark;
 
-const APP_ICON_PNG: &[u8] = include_bytes!("../public/icon.png");
 const APP_TITLEBAR_ICON_PNG: &[u8] = include_bytes!("../public/icon_nobg.png");
 
 /// Root view for the Inagy Antigravity Brain Viewer application.
 pub struct BrainViewerApp {
     brain_dir: Option<PathBuf>,
     conversation_count: usize,
-    logo: Arc<Image>,
     titlebar_logo: Arc<Image>,
+    sidebar_open: bool,
 }
 
 impl BrainViewerApp {
@@ -29,7 +28,6 @@ impl BrainViewerApp {
             .as_ref()
             .map(brain::count_conversations)
             .unwrap_or(0);
-        let logo = Arc::new(Image::from_bytes(ImageFormat::Png, APP_ICON_PNG.to_vec()));
         let titlebar_logo = Arc::new(Image::from_bytes(
             ImageFormat::Png,
             APP_TITLEBAR_ICON_PNG.to_vec(),
@@ -38,24 +36,86 @@ impl BrainViewerApp {
         Self {
             brain_dir,
             conversation_count,
-            logo,
             titlebar_logo,
+            sidebar_open: true,
         }
     }
 
-    fn render_titlebar(&self, window: &Window) -> impl IntoElement {
+    fn render_titlebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_maximized = window.is_maximized();
+        let max_icon = if is_maximized {
+            "icons/copy.svg"
+        } else {
+            "icons/square.svg"
+        };
 
         div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .h(px(38.0))
+            .h(px(40.0))
             .w_full()
-            .bg(ZincDark::bg_base())
-            .border_b_1()
-            .border_color(ZincDark::border())
+            .bg(ZincDark::bg_shell())
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .h_full()
+                    .when(self.sidebar_open, |el| el.w(px(240.0)))
+                    .pl(if cfg!(target_os = "macos") {
+                        px(76.0)
+                    } else {
+                        px(14.0)
+                    })
+                    .pr(px(10.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .window_control_area(WindowControlArea::Drag)
+                            .child(
+                                img(ImageSource::Image(self.titlebar_logo.clone()))
+                                    .size(px(20.0))
+                                    .object_fit(ObjectFit::Contain),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(ZincDark::text_primary())
+                                    .child("Inagy"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("toggle-sidebar")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(26.0))
+                            .rounded(px(6.0))
+                            .text_color(ZincDark::text_secondary())
+                            .hover(|s| {
+                                s.bg(ZincDark::bg_elevated())
+                                    .text_color(ZincDark::text_primary())
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.sidebar_open = !this.sidebar_open;
+                                cx.notify();
+                            }))
+                            .child(
+                                svg()
+                                    .path("icons/panel-left.svg")
+                                    .size(px(15.0))
+                                    .text_color(ZincDark::text_secondary()),
+                            ),
+                    ),
+            )
             .child(
                 div()
                     .flex_1()
@@ -63,24 +123,26 @@ impl BrainViewerApp {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(8.0))
-                    .pl(if cfg!(target_os = "macos") {
-                        px(76.0)
-                    } else {
-                        px(12.0)
-                    })
+                    .gap(px(6.0))
+                    .px(px(12.0))
                     .window_control_area(WindowControlArea::Drag)
                     .child(
-                        img(ImageSource::Image(self.titlebar_logo.clone()))
-                            .size(px(18.0))
-                            .object_fit(ObjectFit::Contain),
+                        div()
+                            .text_xs()
+                            .text_color(ZincDark::text_muted())
+                            .child("in_agy_brain"),
                     )
                     .child(
                         div()
                             .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(ZincDark::text_muted())
+                            .child("/"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
                             .text_color(ZincDark::text_secondary())
-                            .child("Inagy"),
+                            .child("Antigravity Brain"),
                     ),
             )
             .when(!cfg!(target_os = "macos"), |el| {
@@ -96,17 +158,17 @@ impl BrainViewerApp {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .w(px(44.0))
+                                .w(px(42.0))
                                 .h_full()
-                                .text_xs()
-                                .text_color(ZincDark::text_secondary())
-                                .hover(|s| {
-                                    s.bg(ZincDark::bg_elevated())
-                                        .text_color(ZincDark::text_primary())
-                                })
+                                .hover(|s| s.bg(ZincDark::bg_elevated()))
                                 .window_control_area(WindowControlArea::Min)
                                 .on_click(|_, window, _| window.minimize_window())
-                                .child("—"),
+                                .child(
+                                    svg()
+                                        .path("icons/minus.svg")
+                                        .size(px(14.0))
+                                        .text_color(ZincDark::text_secondary()),
+                                ),
                         )
                         .child(
                             div()
@@ -114,17 +176,17 @@ impl BrainViewerApp {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .w(px(44.0))
+                                .w(px(42.0))
                                 .h_full()
-                                .text_xs()
-                                .text_color(ZincDark::text_secondary())
-                                .hover(|s| {
-                                    s.bg(ZincDark::bg_elevated())
-                                        .text_color(ZincDark::text_primary())
-                                })
+                                .hover(|s| s.bg(ZincDark::bg_elevated()))
                                 .window_control_area(WindowControlArea::Max)
                                 .on_click(|_, window, _| window.zoom_window())
-                                .child(if is_maximized { "❐" } else { "□" }),
+                                .child(
+                                    svg()
+                                        .path(max_icon)
+                                        .size(px(13.0))
+                                        .text_color(ZincDark::text_secondary()),
+                                ),
                         )
                         .child(
                             div()
@@ -132,16 +194,17 @@ impl BrainViewerApp {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .w(px(46.0))
+                                .w(px(44.0))
                                 .h_full()
-                                .text_sm()
-                                .text_color(ZincDark::text_secondary())
-                                .hover(|s| {
-                                    s.bg(ZincDark::danger_hover()).text_color(rgb(0xffffff))
-                                })
+                                .hover(|s| s.bg(ZincDark::danger_hover()))
                                 .window_control_area(WindowControlArea::Close)
                                 .on_click(|_, window, _| window.remove_window())
-                                .child("×"),
+                                .child(
+                                    svg()
+                                        .path("icons/x.svg")
+                                        .size(px(14.0))
+                                        .text_color(ZincDark::text_secondary()),
+                                ),
                         ),
                 )
             })
@@ -153,56 +216,23 @@ impl BrainViewerApp {
             .flex_col()
             .w(px(240.0))
             .h_full()
-            .bg(ZincDark::bg_surface())
-            .border_r_1()
-            .border_color(ZincDark::border())
-            .p(px(14.0))
+            .bg(ZincDark::bg_shell())
+            .px(px(10.0))
+            .py(px(8.0))
             .gap(px(16.0))
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .pb(px(12.0))
-                    .border_b_1()
-                    .border_color(ZincDark::border())
-                    .child(
-                        img(ImageSource::Image(self.logo.clone()))
-                            .size(px(30.0))
-                            .rounded(px(7.0))
-                            .object_fit(ObjectFit::Contain),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_weight(gpui::FontWeight::BOLD)
-                                    .text_color(ZincDark::text_primary())
-                                    .child("Inagy"),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(ZincDark::text_muted())
-                                    .child("Antigravity Brain"),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
                     .flex_col()
-                    .gap(px(6.0))
+                    .gap(px(4.0))
                     .child(
                         div()
+                            .px(px(10.0))
+                            .py(px(4.0))
                             .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(ZincDark::text_muted())
-                            .child("SESSIONS"),
+                            .child("Projects"),
                     )
                     .child(
                         div()
@@ -211,16 +241,17 @@ impl BrainViewerApp {
                             .items_center()
                             .justify_between()
                             .px(px(10.0))
-                            .py(px(8.0))
-                            .rounded(px(6.0))
+                            .py(px(7.0))
+                            .rounded(px(8.0))
                             .bg(ZincDark::bg_elevated())
-                            .text_sm()
+                            .text_xs()
+                            .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(ZincDark::text_primary())
                             .child("Conversations")
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(ZincDark::text_badge())
+                                    .text_color(ZincDark::text_secondary())
                                     .child(format!("{}", self.conversation_count)),
                             ),
                     ),
@@ -240,6 +271,15 @@ impl BrainViewerApp {
             .flex()
             .flex_col()
             .bg(ZincDark::bg_base())
+            .when(self.sidebar_open, |el| {
+                el.rounded_tl(px(12.0))
+                    .border_t_1()
+                    .border_l_1()
+                    .border_color(ZincDark::border())
+            })
+            .when(!self.sidebar_open, |el| {
+                el.border_t_1().border_color(ZincDark::border())
+            })
             .p(px(24.0))
             .gap(px(16.0))
             .child(
@@ -248,7 +288,7 @@ impl BrainViewerApp {
                     .flex_col()
                     .gap(px(6.0))
                     .p(px(16.0))
-                    .rounded_md()
+                    .rounded_lg()
                     .bg(ZincDark::bg_surface())
                     .border_1()
                     .border_color(ZincDark::border())
@@ -272,7 +312,7 @@ impl BrainViewerApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_md()
+                    .rounded_lg()
                     .border_1()
                     .border_color(ZincDark::border())
                     .text_sm()
@@ -283,21 +323,22 @@ impl BrainViewerApp {
 }
 
 impl Render for BrainViewerApp {
-    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
             .size_full()
-            .bg(ZincDark::bg_base())
+            .font_family("Google Sans")
+            .bg(ZincDark::bg_shell())
             .text_color(ZincDark::text_primary())
-            .child(self.render_titlebar(window))
+            .child(self.render_titlebar(window, cx))
             .child(
                 div()
                     .flex_1()
                     .w_full()
                     .flex()
                     .flex_row()
-                    .child(self.render_sidebar())
+                    .when(self.sidebar_open, |el| el.child(self.render_sidebar()))
                     .child(self.render_main_content()),
             )
     }
