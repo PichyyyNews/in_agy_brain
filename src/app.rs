@@ -11,12 +11,14 @@ use crate::brain;
 use crate::theme::ZincDark;
 
 const APP_ICON_PNG: &[u8] = include_bytes!("../public/icon.png");
+const APP_TITLEBAR_ICON_PNG: &[u8] = include_bytes!("../public/icon_nobg.png");
 
 /// Root view for the Inagy Antigravity Brain Viewer application.
 pub struct BrainViewerApp {
     brain_dir: Option<PathBuf>,
     conversation_count: usize,
     logo: Arc<Image>,
+    titlebar_logo: Arc<Image>,
 }
 
 impl BrainViewerApp {
@@ -28,11 +30,16 @@ impl BrainViewerApp {
             .map(brain::count_conversations)
             .unwrap_or(0);
         let logo = Arc::new(Image::from_bytes(ImageFormat::Png, APP_ICON_PNG.to_vec()));
+        let titlebar_logo = Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            APP_TITLEBAR_ICON_PNG.to_vec(),
+        ));
 
         Self {
             brain_dir,
             conversation_count,
             logo,
+            titlebar_logo,
         }
     }
 
@@ -64,9 +71,8 @@ impl BrainViewerApp {
                     })
                     .window_control_area(WindowControlArea::Drag)
                     .child(
-                        img(ImageSource::Image(self.logo.clone()))
+                        img(ImageSource::Image(self.titlebar_logo.clone()))
                             .size(px(18.0))
-                            .rounded(px(4.0))
                             .object_fit(ObjectFit::Contain),
                     )
                     .child(
