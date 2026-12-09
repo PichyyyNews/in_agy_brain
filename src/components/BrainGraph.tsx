@@ -340,7 +340,7 @@ function BrainGraphInner({
   userProfile,
   onSwitchToLinear,
 }: BrainGraphInnerProps) {
-  const { fitView } = useReactFlow();
+  const { fitView, setCenter } = useReactFlow();
   const turns = useMemo(
     () => groupStepsIntoTurns(steps, rawLines),
     [steps, rawLines]
@@ -367,8 +367,8 @@ function BrainGraphInner({
     [turns, selectedTurnNum]
   );
 
-  const { nodes, edges } = useMemo(() => {
-    if (!activeTurn) return { nodes: [], edges: [] };
+  const { nodes, edges, promptCenterY } = useMemo(() => {
+    if (!activeTurn) return { nodes: [], edges: [], promptCenterY: 80 };
 
     const builtNodes: Node<BrainNodeData>[] = [];
     const builtEdges: Edge[] = [];
@@ -596,15 +596,15 @@ function BrainGraphInner({
       fileY += 90;
     }
 
-    return { nodes: builtNodes, edges: builtEdges };
+    return { nodes: builtNodes, edges: builtEdges, promptCenterY: centerY + 45 };
   }, [activeTurn, artifacts, userProfile]);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fitView({ padding: 0.14, minZoom: 0.85, maxZoom: 1.0, duration: 180 });
+      setCenter(230, promptCenterY, { zoom: 0.92, duration: 180 });
     }, 20);
     return () => clearTimeout(t);
-  }, [activeTurn?.turnNumber, fitView]);
+  }, [activeTurn?.turnNumber, promptCenterY, setCenter]);
 
   if (turns.length === 0) {
     return (
