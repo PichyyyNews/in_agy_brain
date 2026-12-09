@@ -13,9 +13,16 @@ export interface ProjectGroup {
   conversations: ConversationSummary[];
 }
 
+export interface UserProfile {
+  name: string;
+  email: string;
+  avatar_data_url: string | null;
+}
+
 export interface BrainIndex {
   brain_dir: string;
   projects: ProjectGroup[];
+  user_profile: UserProfile;
 }
 
 export interface ToolCallItem {

@@ -26,7 +26,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { ArtifactFile, TimelineStep } from "../types";
+import { ArtifactFile, TimelineStep, UserProfile } from "../types";
 import MarkdownView from "./MarkdownView";
 
 type BrainNodeKind =
@@ -48,6 +48,7 @@ interface BrainNodeData extends Record<string, unknown> {
   meta?: string;
   inTokens?: number;
   outTokens?: number;
+  avatarUrl?: string | null;
   isJson?: boolean;
 }
 
@@ -282,7 +283,15 @@ function BrainNodeCard({ data, selected }: NodeProps<Node<BrainNodeData>>) {
 
       <div className="flex items-center justify-between gap-2 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Icon className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          {data.kind === "user" && data.avatarUrl ? (
+            <img
+              src={data.avatarUrl}
+              alt={data.title}
+              className="w-4 h-4 rounded-full object-cover shrink-0"
+            />
+          ) : (
+            <Icon className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          )}
           <span className="text-[11px] font-medium text-zinc-300 truncate">
             {data.title}
           </span>
@@ -318,6 +327,7 @@ interface BrainGraphInnerProps {
   steps: TimelineStep[];
   artifacts: ArtifactFile[];
   rawLines: string[];
+  userProfile: UserProfile;
   onSwitchToLinear?: () => void;
 }
 
@@ -325,6 +335,7 @@ function BrainGraphInner({
   steps,
   artifacts,
   rawLines,
+  userProfile,
   onSwitchToLinear,
 }: BrainGraphInnerProps) {
   const { fitView } = useReactFlow();
@@ -377,11 +388,14 @@ function BrainGraphInner({
       data: {
         kind: "user",
         turnNumber: activeTurn.turnNumber,
-        title: `Turn #${activeTurn.turnNumber} · Prompt`,
+        title: `Turn #${activeTurn.turnNumber} · ${userProfile.name}`,
         preview: truncateText(activeTurn.userPrompt, 90),
         fullContent: activeTurn.userPrompt,
         rawJson: activeTurn.userRaw,
-        meta: activeTurn.userTime || undefined,
+        avatarUrl: userProfile.avatar_data_url,
+        meta: userProfile.email
+          ? `${userProfile.email}${activeTurn.userTime ? ` · ${activeTurn.userTime}` : ""}`
+          : activeTurn.userTime || undefined,
       },
     });
 
@@ -577,7 +591,7 @@ function BrainGraphInner({
     }
 
     return { nodes: builtNodes, edges: builtEdges };
-  }, [activeTurn, artifacts]);
+  }, [activeTurn, artifacts, userProfile]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -612,9 +626,7 @@ function BrainGraphInner({
         <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-1.5">
           {turns.map((turn) => {
             const isSelected = turn.turnNumber === activeTurn?.turnNumber;
-            const respPreview = turn.responses[0]
-              ? truncateText(turn.responses[0], 75)
-              : "";
+            const respPreview = turn.responses[0] ?? "";
 
             return (
               <button
@@ -631,21 +643,30 @@ function BrainGraphInner({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 w-full">
-                  <span className="text-[11px] font-semibold text-zinc-200">
-                    Turn #{turn.turnNumber}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {userProfile.avatar_data_url && (
+                      <img
+                        src={userProfile.avatar_data_url}
+                        alt={userProfile.name}
+                        className="w-3.5 h-3.5 rounded-full object-cover shrink-0"
+                      />
+                    )}
+                    <span className="text-[11px] font-semibold text-zinc-200 truncate">
+                      Turn #{turn.turnNumber} · {userProfile.name}
+                    </span>
+                  </div>
                   <TokenBadge
                     inTokens={turn.totalInTokens}
                     outTokens={turn.totalOutTokens}
                   />
                 </div>
 
-                <p className="text-xs text-zinc-300 line-clamp-2 leading-snug">
+                <p className="text-xs text-zinc-200 whitespace-pre-wrap break-words leading-relaxed">
                   {turn.userPrompt}
                 </p>
 
                 {respPreview && (
-                  <p className="text-[11px] text-zinc-500 line-clamp-1">
+                  <p className="text-[11px] text-zinc-500 whitespace-pre-wrap break-words leading-relaxed border-t border-white/[0.04] pt-1">
                     {respPreview}
                   </p>
                 )}
@@ -791,11 +812,13 @@ export default function BrainGraph({
   steps,
   artifacts,
   rawLines,
+  userProfile,
   onSwitchToLinear,
 }: {
   steps: TimelineStep[];
   artifacts: ArtifactFile[];
   rawLines: string[];
+  userProfile: UserProfile;
   onSwitchToLinear?: () => void;
 }) {
   return (
@@ -804,6 +827,7 @@ export default function BrainGraph({
         steps={steps}
         artifacts={artifacts}
         rawLines={rawLines}
+        userProfile={userProfile}
         onSwitchToLinear={onSwitchToLinear}
       />
     </ReactFlowProvider>

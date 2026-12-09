@@ -2,7 +2,7 @@ mod brain;
 
 use std::path::PathBuf;
 
-use brain::{BrainIndex, ConversationDetail};
+use brain::{BrainIndex, ConversationDetail, UserProfile};
 
 #[tauri::command]
 async fn get_brain_index() -> BrainIndex {
@@ -15,16 +15,19 @@ async fn get_brain_index() -> BrainIndex {
             .as_deref()
             .map(brain::discover_projects)
             .unwrap_or_default();
+        let user_profile = brain::load_user_profile();
 
         BrainIndex {
             brain_dir,
             projects,
+            user_profile,
         }
     })
     .await
     .unwrap_or(BrainIndex {
         brain_dir: "Error".to_string(),
         projects: Vec::new(),
+        user_profile: UserProfile::default(),
     })
 }
 

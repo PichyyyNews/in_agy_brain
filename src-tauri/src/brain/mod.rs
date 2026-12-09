@@ -8,11 +8,20 @@ use serde::Serialize;
 
 pub use loader::load_conversation_detail;
 
+/// User profile extracted from local Antigravity / Gemini config.
+#[derive(Clone, Debug, Serialize, Default)]
+pub struct UserProfile {
+    pub name: String,
+    pub email: String,
+    pub avatar_data_url: Option<String>,
+}
+
 /// Top-level index returned to the frontend.
 #[derive(Clone, Debug, Serialize)]
 pub struct BrainIndex {
     pub brain_dir: String,
     pub projects: Vec<ProjectGroup>,
+    pub user_profile: UserProfile,
 }
 
 /// A project/workspace group shown in the sidebar.
@@ -156,4 +165,100 @@ fn format_short_time(iso: &str) -> String {
     } else {
         String::new()
     }
+}
+
+/// Loads local user profile (name, email, avatar PNG data URL) from `~/.gemini`.
+pub fn load_user_profile() -> UserProfile {
+    let Some(home) = dirs::home_dir() else {
+        return UserProfile::default();
+    };
+    let gemini_dir = home.join(".gemini");
+    let mut name = String::new();
+    let mut email = String::new();
+
+    // 1. Try Antigravity browser profile Preferences -> account_info[0]
+    let prefs_path = gemini_dir
+        .join("antigravity-browser-profile")
+        .join("Default")
+        .join("Preferences");
+    if let Ok(raw) = std::fs::read_to_string(&prefs_path)
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+        && let Some(first) = val
+            .get("account_info")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| arr.first())
+    {
+        if let Some(full_name) = first.get("full_name").and_then(|v| v.as_str()) {
+            name = full_name.trim().to_string();
+        }
+        if let Some(em) = first.get("email").and_then(|v| v.as_str()) {
+            email = em.trim().to_string();
+        }
+    }
+
+    // 2. Fallback to ~/.gemini/google_accounts.json
+    if email.is_empty() {
+        let ga_path = gemini_dir.join("google_accounts.json");
+        if let Ok(raw) = std::fs::read_to_string(&ga_path)
+            && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+        {
+            if let Some(active) = val.get("active").and_then(|v| v.as_str()) {
+                email = active.trim().to_string();
+            } else if let Some(old_first) = val
+                .get("old")
+                .and_then(|v| v.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|v| v.as_str())
+            {
+                email = old_first.trim().to_string();
+            }
+        }
+    }
+
+    if name.is_empty() && !email.is_empty() {
+        name = email.split('@').next().unwrap_or("User").to_string();
+    }
+    if name.is_empty() {
+        name = "User".to_string();
+    }
+
+    // 3. Load Google Profile Picture.png as base64 data URL
+    let pic_path = gemini_dir
+        .join("antigravity-browser-profile")
+        .join("Default")
+        .join("Google Profile Picture.png");
+    let avatar_data_url = std::fs::read(&pic_path)
+        .ok()
+        .map(|bytes| format!("data:image/png;base64,{}", encode_base64(&bytes)));
+
+    UserProfile {
+        name,
+        email,
+        avatar_data_url,
+    }
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[(n >> 18) & 0x3f] as char);
+        out.push(TABLE[(n >> 12) & 0x3f] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) & 0x3f] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n & 0x3f] as char
+        } else {
+            '='
+        });
+    }
+    out
 }

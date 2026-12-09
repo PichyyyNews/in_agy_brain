@@ -27,6 +27,7 @@ import {
   ConversationDetail,
   ConversationSummary,
   ProjectGroup,
+  UserProfile,
 } from "./types";
 
 type DetailTab = "graph" | "timeline" | "raw";
@@ -36,6 +37,11 @@ const appWindow = getCurrentWindow();
 export default function App() {
   const [brainDir, setBrainDir] = useState<string>("");
   const [projects, setProjects] = useState<ProjectGroup[]>([]);
+  const [userProfile, setUserProfile] = useState<UserProfile>({
+    name: "User",
+    email: "",
+    avatar_data_url: null,
+  });
   const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(new Set());
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -58,6 +64,7 @@ export default function App() {
     invoke<BrainIndex>("get_brain_index").then((res) => {
       setBrainDir(res.brain_dir);
       setProjects(res.projects);
+      setUserProfile(res.user_profile);
     });
 
     appWindow.isMaximized().then(setIsMaximized).catch(() => {});
@@ -418,40 +425,65 @@ export default function App() {
                   </div>
                 </div>
 
-                {activeTab !== "graph" && (
-                  <div className="flex items-center gap-1 bg-zinc-900 border border-white/[0.06] rounded-lg p-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("graph")}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-zinc-300 hover:bg-zinc-800 transition-colors"
-                    >
-                      <GitBranch className="w-3.5 h-3.5" />
-                      <span>Graph</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("timeline")}
-                      className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
-                        activeTab === "timeline"
-                          ? "bg-zinc-800 text-zinc-100"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      List
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("raw")}
-                      className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
-                        activeTab === "raw"
-                          ? "bg-zinc-800 text-zinc-100"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      Raw
-                    </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  {activeTab !== "graph" && (
+                    <div className="flex items-center gap-1 bg-zinc-900 border border-white/[0.06] rounded-lg p-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("graph")}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-zinc-300 hover:bg-zinc-800 transition-colors"
+                      >
+                        <GitBranch className="w-3.5 h-3.5" />
+                        <span>Graph</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("timeline")}
+                        className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                          activeTab === "timeline"
+                            ? "bg-zinc-800 text-zinc-100"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        List
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("raw")}
+                        className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                          activeTab === "raw"
+                            ? "bg-zinc-800 text-zinc-100"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        Raw
+                      </button>
+                    </div>
+                  )}
+
+                  <div
+                    className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-zinc-900/80 border border-white/[0.06]"
+                    title={userProfile.email || userProfile.name}
+                  >
+                    {userProfile.avatar_data_url && (
+                      <img
+                        src={userProfile.avatar_data_url}
+                        alt={userProfile.name}
+                        className="w-5 h-5 rounded-full object-cover"
+                      />
+                    )}
+                    <div className="flex flex-col leading-none">
+                      <span className="text-[11px] font-medium text-zinc-200">
+                        {userProfile.name}
+                      </span>
+                      {userProfile.email && (
+                        <span className="text-[10px] text-zinc-500">
+                          {userProfile.email}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Detail Body */}
@@ -464,6 +496,7 @@ export default function App() {
                   steps={detail?.steps ?? []}
                   artifacts={detail?.artifacts ?? []}
                   rawLines={detail?.raw_lines ?? []}
+                  userProfile={userProfile}
                   onSwitchToLinear={() => setActiveTab("timeline")}
                 />
               ) : activeTab === "timeline" ? (
