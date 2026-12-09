@@ -8,8 +8,9 @@ use gpui::{
 };
 
 use crate::brain;
+use crate::theme::ZincDark;
 
-const APP_ICON_SVG: &[u8] = include_bytes!("../public/icon.svg");
+const APP_ICON_PNG: &[u8] = include_bytes!("../public/icon.png");
 
 /// Root view for the Inagy Antigravity Brain Viewer application.
 pub struct BrainViewerApp {
@@ -26,7 +27,7 @@ impl BrainViewerApp {
             .as_ref()
             .map(brain::count_conversations)
             .unwrap_or(0);
-        let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, APP_ICON_SVG.to_vec()));
+        let logo = Arc::new(Image::from_bytes(ImageFormat::Png, APP_ICON_PNG.to_vec()));
 
         Self {
             brain_dir,
@@ -45,9 +46,9 @@ impl BrainViewerApp {
             .justify_between()
             .h(px(38.0))
             .w_full()
-            .bg(rgb(0x111318))
+            .bg(ZincDark::bg_base())
             .border_b_1()
-            .border_color(rgb(0x232732))
+            .border_color(ZincDark::border())
             .child(
                 div()
                     .flex_1()
@@ -72,7 +73,7 @@ impl BrainViewerApp {
                         div()
                             .text_xs()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(0xd1d5db))
+                            .text_color(ZincDark::text_secondary())
                             .child("Inagy"),
                     ),
             )
@@ -92,8 +93,11 @@ impl BrainViewerApp {
                                 .w(px(44.0))
                                 .h_full()
                                 .text_xs()
-                                .text_color(rgb(0x9ca3af))
-                                .hover(|s| s.bg(rgb(0x1f2430)).text_color(rgb(0xffffff)))
+                                .text_color(ZincDark::text_secondary())
+                                .hover(|s| {
+                                    s.bg(ZincDark::bg_elevated())
+                                        .text_color(ZincDark::text_primary())
+                                })
                                 .window_control_area(WindowControlArea::Min)
                                 .on_click(|_, window, _| window.minimize_window())
                                 .child("—"),
@@ -107,8 +111,11 @@ impl BrainViewerApp {
                                 .w(px(44.0))
                                 .h_full()
                                 .text_xs()
-                                .text_color(rgb(0x9ca3af))
-                                .hover(|s| s.bg(rgb(0x1f2430)).text_color(rgb(0xffffff)))
+                                .text_color(ZincDark::text_secondary())
+                                .hover(|s| {
+                                    s.bg(ZincDark::bg_elevated())
+                                        .text_color(ZincDark::text_primary())
+                                })
                                 .window_control_area(WindowControlArea::Max)
                                 .on_click(|_, window, _| window.zoom_window())
                                 .child(if is_maximized { "❐" } else { "□" }),
@@ -122,8 +129,10 @@ impl BrainViewerApp {
                                 .w(px(46.0))
                                 .h_full()
                                 .text_sm()
-                                .text_color(rgb(0x9ca3af))
-                                .hover(|s| s.bg(rgb(0xdc2626)).text_color(rgb(0xffffff)))
+                                .text_color(ZincDark::text_secondary())
+                                .hover(|s| {
+                                    s.bg(ZincDark::danger_hover()).text_color(rgb(0xffffff))
+                                })
                                 .window_control_area(WindowControlArea::Close)
                                 .on_click(|_, window, _| window.remove_window())
                                 .child("×"),
@@ -138,9 +147,9 @@ impl BrainViewerApp {
             .flex_col()
             .w(px(240.0))
             .h_full()
-            .bg(rgb(0x151820))
+            .bg(ZincDark::bg_surface())
             .border_r_1()
-            .border_color(rgb(0x232732))
+            .border_color(ZincDark::border())
             .p(px(14.0))
             .gap(px(16.0))
             .child(
@@ -151,7 +160,7 @@ impl BrainViewerApp {
                     .gap(px(10.0))
                     .pb(px(12.0))
                     .border_b_1()
-                    .border_color(rgb(0x232732))
+                    .border_color(ZincDark::border())
                     .child(
                         img(ImageSource::Image(self.logo.clone()))
                             .size(px(30.0))
@@ -166,13 +175,13 @@ impl BrainViewerApp {
                                 div()
                                     .text_base()
                                     .font_weight(gpui::FontWeight::BOLD)
-                                    .text_color(rgb(0xf3f4f6))
+                                    .text_color(ZincDark::text_primary())
                                     .child("Inagy"),
                             )
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(0x6b7280))
+                                    .text_color(ZincDark::text_muted())
                                     .child("Antigravity Brain"),
                             ),
                     ),
@@ -186,7 +195,7 @@ impl BrainViewerApp {
                         div()
                             .text_xs()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(0x6b7280))
+                            .text_color(ZincDark::text_muted())
                             .child("SESSIONS"),
                     )
                     .child(
@@ -198,14 +207,14 @@ impl BrainViewerApp {
                             .px(px(10.0))
                             .py(px(8.0))
                             .rounded(px(6.0))
-                            .bg(rgb(0x1e2330))
+                            .bg(ZincDark::bg_elevated())
                             .text_sm()
-                            .text_color(rgb(0xe5e7eb))
+                            .text_color(ZincDark::text_primary())
                             .child("Conversations")
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(0x38bdf8))
+                                    .text_color(ZincDark::text_badge())
                                     .child(format!("{}", self.conversation_count)),
                             ),
                     ),
@@ -224,28 +233,30 @@ impl BrainViewerApp {
             .h_full()
             .flex()
             .flex_col()
+            .bg(ZincDark::bg_base())
             .p(px(24.0))
             .gap(px(16.0))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.0))
+                    .gap(px(6.0))
                     .p(px(16.0))
                     .rounded_md()
-                    .bg(rgb(0x1a1d24))
+                    .bg(ZincDark::bg_surface())
                     .border_1()
-                    .border_color(rgb(0x262a34))
+                    .border_color(ZincDark::border())
                     .child(
                         div()
-                            .text_sm()
-                            .text_color(rgb(0x9ca3af))
+                            .text_xs()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(ZincDark::text_secondary())
                             .child("Brain Directory"),
                     )
                     .child(
                         div()
                             .text_sm()
-                            .text_color(rgb(0x38bdf8))
+                            .text_color(ZincDark::text_primary())
                             .child(path_label),
                     ),
             )
@@ -257,9 +268,9 @@ impl BrainViewerApp {
                     .justify_center()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(0x262a34))
+                    .border_color(ZincDark::border())
                     .text_sm()
-                    .text_color(rgb(0x6b7280))
+                    .text_color(ZincDark::text_muted())
                     .child("Select a conversation to inspect thoughts, transcripts, and artifacts."),
             )
     }
@@ -271,8 +282,8 @@ impl Render for BrainViewerApp {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x111318))
-            .text_color(rgb(0xe5e7eb))
+            .bg(ZincDark::bg_base())
+            .text_color(ZincDark::text_primary())
             .child(self.render_titlebar(window))
             .child(
                 div()

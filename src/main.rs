@@ -1,5 +1,6 @@
 mod app;
 mod brain;
+mod theme;
 
 use gpui::{
     App, AppContext, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px,
