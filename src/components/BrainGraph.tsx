@@ -601,7 +601,7 @@ function BrainGraphInner({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fitView({ padding: 0.16, duration: 180 });
+      fitView({ padding: 0.14, minZoom: 0.85, maxZoom: 1.0, duration: 180 });
     }, 20);
     return () => clearTimeout(t);
   }, [activeTurn?.turnNumber, fitView]);
@@ -759,7 +759,7 @@ function BrainGraphInner({
             setDrawerMode("formatted");
           }}
           fitView
-          fitViewOptions={{ padding: 0.16 }}
+          fitViewOptions={{ padding: 0.14, minZoom: 0.85, maxZoom: 1.0 }}
           minZoom={0.25}
           maxZoom={1.8}
           proOptions={{ hideAttribution: true }}
