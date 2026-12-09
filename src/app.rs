@@ -72,16 +72,13 @@ impl BrainViewerApp {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .justify_between()
                     .h_full()
-                    .when(self.sidebar_open, |el| el.w(px(240.0)))
                     .pl(if cfg!(target_os = "macos") {
                         px(76.0)
                     } else {
                         px(10.0)
                     })
-                    .pr(px(10.0))
-                    .gap(px(4.0))
+                    .gap(px(8.0))
                     .child(
                         div()
                             .id("brand-menu")
@@ -106,52 +103,81 @@ impl BrainViewerApp {
                     )
                     .child(
                         div()
-                            .id("toggle-sidebar")
                             .flex()
+                            .flex_row()
                             .items_center()
-                            .justify_center()
-                            .size(px(26.0))
-                            .rounded(px(6.0))
-                            .hover(|s| s.bg(ZincDark::bg_elevated()))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.sidebar_open = !this.sidebar_open;
-                                cx.notify();
-                            }))
-                            .child(lucide_icon(
-                                Icon::PanelLeft,
-                                15.0,
-                                ZincDark::text_secondary(),
-                            )),
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .id("toggle-sidebar")
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(28.0))
+                                    .rounded(px(6.0))
+                                    .hover(|s| s.bg(ZincDark::bg_elevated()))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.sidebar_open = !this.sidebar_open;
+                                        cx.notify();
+                                    }))
+                                    .child(lucide_icon(
+                                        Icon::PanelLeft,
+                                        15.0,
+                                        ZincDark::text_secondary(),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("nav-back")
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(28.0))
+                                    .rounded(px(6.0))
+                                    .hover(|s| s.bg(ZincDark::bg_elevated()))
+                                    .child(lucide_icon(
+                                        Icon::ArrowLeft,
+                                        15.0,
+                                        ZincDark::text_secondary(),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("nav-forward")
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(28.0))
+                                    .rounded(px(6.0))
+                                    .hover(|s| s.bg(ZincDark::bg_elevated()))
+                                    .child(lucide_icon(
+                                        Icon::ArrowRight,
+                                        15.0,
+                                        ZincDark::text_muted(),
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("nav-search")
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(28.0))
+                                    .rounded(px(6.0))
+                                    .hover(|s| s.bg(ZincDark::bg_elevated()))
+                                    .child(lucide_icon(
+                                        Icon::Search,
+                                        15.0,
+                                        ZincDark::text_secondary(),
+                                    )),
+                            ),
                     ),
             )
             .child(
                 div()
                     .flex_1()
                     .h_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(6.0))
-                    .px(px(12.0))
-                    .window_control_area(WindowControlArea::Drag)
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(ZincDark::text_muted())
-                            .child("in_agy_brain"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(ZincDark::text_muted())
-                            .child("/"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(ZincDark::text_secondary())
-                            .child("Antigravity Brain"),
-                    ),
+                    .window_control_area(WindowControlArea::Drag),
             )
             .when(!cfg!(target_os = "macos"), |el| {
                 el.child(
