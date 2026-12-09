@@ -271,15 +271,10 @@ impl BrainViewerApp {
             .flex()
             .flex_col()
             .bg(ZincDark::bg_base())
-            .when(self.sidebar_open, |el| {
-                el.rounded_tl(px(12.0))
-                    .border_t_1()
-                    .border_l_1()
-                    .border_color(ZincDark::border())
-            })
-            .when(!self.sidebar_open, |el| {
-                el.border_t_1().border_color(ZincDark::border())
-            })
+            .rounded_tl(px(12.0))
+            .border_t_1()
+            .border_l_1()
+            .border_color(ZincDark::border())
             .p(px(24.0))
             .gap(px(16.0))
             .child(
@@ -339,6 +334,9 @@ impl Render for BrainViewerApp {
                     .flex()
                     .flex_row()
                     .when(self.sidebar_open, |el| el.child(self.render_sidebar()))
+                    .when(!self.sidebar_open, |el| {
+                        el.child(div().w(px(10.0)).h_full().bg(ZincDark::bg_shell()))
+                    })
                     .child(self.render_main_content()),
             )
     }
