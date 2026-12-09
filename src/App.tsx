@@ -4,7 +4,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
   ArrowRight,
-  Brain,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -20,6 +19,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import MarkdownView from "./components/MarkdownView";
 
 interface ConversationSummary {
   id: string;
@@ -94,6 +94,7 @@ export default function App() {
 
   const [expandedThinking, setExpandedThinking] = useState<Set<number>>(new Set());
   const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
+  const [expandedGeneric, setExpandedGeneric] = useState<Set<number>>(new Set());
   const [expandedContent, setExpandedContent] = useState<Set<number>>(new Set());
 
   const [history, setHistory] = useState<string[]>([]);
@@ -153,6 +154,7 @@ export default function App() {
     setSelectedArtifactIdx(0);
     setExpandedThinking(new Set());
     setExpandedTools(new Set());
+    setExpandedGeneric(new Set());
     setExpandedContent(new Set());
 
     if (pushHistory) {
@@ -397,7 +399,7 @@ export default function App() {
         <main className="flex-1 min-w-0 h-full flex flex-col bg-[#09090b] rounded-xl border border-white/[0.06] overflow-hidden">
           {!selectedSummary ? (
             <div className="flex-1 flex flex-col p-6 gap-4">
-              <div className="flex flex-col gap-1.5 p-4 rounded-lg bg-zinc-900/70 border border-white/[0.06]">
+              <div className="flex flex-col gap-1.5 p-4 rounded-lg bg-zinc-900/50 border border-white/[0.06]">
                 <span className="text-xs font-medium text-zinc-400">
                   Brain Directory
                 </span>
@@ -412,7 +414,7 @@ export default function App() {
           ) : (
             <>
               {/* Detail Header */}
-              <div className="flex flex-col gap-2.5 px-5 pt-4 pb-3 border-b border-white/[0.06] shrink-0">
+              <div className="flex flex-col gap-2.5 px-6 pt-4 pb-3 border-b border-white/[0.06] shrink-0">
                 <div className="flex flex-col gap-1">
                   <h1 className="text-base font-semibold text-zinc-100 truncate">
                     {selectedSummary.title}
@@ -470,58 +472,53 @@ export default function App() {
                   Loading conversation…
                 </div>
               ) : activeTab === "timeline" ? (
-                <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3 select-text">
+                <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 select-text">
                   {!detail || detail.steps.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
+                    <div className="h-full flex items-center justify-center text-sm text-zinc-500">
                       No transcript steps found in this conversation.
                     </div>
                   ) : (
-                    detail.steps.map((step) => {
-                      const isUser = step.step_type === "USER_INPUT";
-                      const badgeClass = isUser
-                        ? "text-blue-400"
-                        : step.tool_calls.length > 0
-                        ? "text-emerald-400"
-                        : "text-zinc-400";
-                      const thinkingOpen = expandedThinking.has(step.step_index);
-                      const isLong = step.content.length > 1500;
-                      const contentOpen = expandedContent.has(step.step_index);
-                      const shownContent =
-                        isLong && !contentOpen
-                          ? `${step.content.slice(0, 1500)}…`
-                          : step.content;
+                    <div className="max-w-3xl mx-auto flex flex-col gap-4">
+                      {detail.steps.map((step) => {
+                        const isUser = step.step_type === "USER_INPUT";
+                        const isPlanner = step.step_type === "PLANNER_RESPONSE";
+                        const isToolResult = !isUser && !isPlanner;
 
-                      return (
-                        <div
-                          key={step.step_index}
-                          className="flex flex-col gap-2 p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06]"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2">
-                              <span className={`font-semibold ${badgeClass}`}>
-                                #{step.step_index} {step.step_type}
-                              </span>
-                              {step.model && (
-                                <span className="text-zinc-500">{step.model}</span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 text-zinc-500">
-                              {step.input_tokens !== null &&
-                                step.output_tokens !== null && (
-                                  <span>
-                                    in {step.input_tokens} · out {step.output_tokens}
-                                  </span>
-                                )}
-                              <span>{step.created_at}</span>
-                            </div>
-                          </div>
+                        const thinkingOpen = expandedThinking.has(step.step_index);
+                        const genericOpen = expandedGeneric.has(step.step_index);
+                        const isLong = step.content.length > 3500;
+                        const contentOpen = expandedContent.has(step.step_index);
+                        const shownContent =
+                          isLong && !contentOpen
+                            ? `${step.content.slice(0, 3500)}…`
+                            : step.content;
 
-                          {step.thinking && (
-                            <div className="rounded-md bg-[#09090b] border border-white/[0.06] p-2.5 flex flex-col gap-1.5">
+                        if (isUser) {
+                          return (
+                            <div
+                              key={step.step_index}
+                              className="flex justify-end pt-2"
+                            >
+                              <div className="max-w-[85%] rounded-2xl bg-zinc-900/90 border border-white/[0.06] px-4 py-2.5 text-sm text-zinc-100 whitespace-pre-wrap leading-relaxed">
+                                {step.content}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (isToolResult) {
+                          const firstLine =
+                            step.content.split("\n").find((l) => l.trim()) ??
+                            step.step_type;
+                          return (
+                            <div
+                              key={step.step_index}
+                              className="flex flex-col gap-1.5"
+                            >
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setExpandedThinking((prev) => {
+                                  setExpandedGeneric((prev) => {
                                     const next = new Set(prev);
                                     if (next.has(step.step_index))
                                       next.delete(step.step_index);
@@ -529,75 +526,38 @@ export default function App() {
                                     return next;
                                   })
                                 }
-                                className="flex items-center justify-between text-xs font-medium text-amber-400"
+                                className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors self-start"
                               >
-                                <span className="flex items-center gap-1.5">
-                                  <Brain className="w-3.5 h-3.5" />
-                                  Thinking
+                                <Terminal className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate max-w-[420px]">
+                                  {step.step_type}: {firstLine}
                                 </span>
-                                {thinkingOpen ? (
-                                  <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                                {genericOpen ? (
+                                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
                                 ) : (
-                                  <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                                 )}
                               </button>
-                              {thinkingOpen && (
-                                <pre className="text-xs text-zinc-400 whitespace-pre-wrap font-sans leading-relaxed">
-                                  {step.thinking}
+                              {genericOpen && step.content && (
+                                <pre className="ml-5 p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-xs font-mono text-zinc-400 whitespace-pre-wrap overflow-x-auto">
+                                  {step.content}
                                 </pre>
                               )}
                             </div>
-                          )}
+                          );
+                        }
 
-                          {step.tool_calls.map((tc, tcIdx) => {
-                            const key = `${step.step_index}:${tcIdx}`;
-                            const isOpen = expandedTools.has(key);
-                            return (
-                              <div
-                                key={key}
-                                className="rounded-md bg-[#09090b] border border-white/[0.06] p-2.5 flex flex-col gap-1.5"
-                              >
+                        return (
+                          <div
+                            key={step.step_index}
+                            className="flex flex-col gap-2.5"
+                          >
+                            {step.thinking && (
+                              <div className="flex flex-col gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setExpandedTools((prev) => {
-                                      const next = new Set(prev);
-                                      if (next.has(key)) next.delete(key);
-                                      else next.add(key);
-                                      return next;
-                                    })
-                                  }
-                                  className="flex items-center justify-between text-xs font-medium text-zinc-200"
-                                >
-                                  <span className="flex items-center gap-1.5">
-                                    <Wrench className="w-3.5 h-3.5 text-emerald-400" />
-                                    {tc.name}
-                                  </span>
-                                  {isOpen ? (
-                                    <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
-                                  ) : (
-                                    <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
-                                  )}
-                                </button>
-                                {isOpen && (
-                                  <pre className="text-xs text-zinc-400 whitespace-pre-wrap font-mono overflow-x-auto">
-                                    {tc.payload_pretty}
-                                  </pre>
-                                )}
-                              </div>
-                            );
-                          })}
-
-                          {step.content && (
-                            <div className="flex flex-col gap-1.5">
-                              <div className="text-sm text-zinc-100 whitespace-pre-wrap leading-relaxed">
-                                {shownContent}
-                              </div>
-                              {isLong && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedContent((prev) => {
+                                    setExpandedThinking((prev) => {
                                       const next = new Set(prev);
                                       if (next.has(step.step_index))
                                         next.delete(step.step_index);
@@ -605,20 +565,87 @@ export default function App() {
                                       return next;
                                     })
                                   }
-                                  className="self-start text-xs text-blue-400 hover:underline"
+                                  className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors self-start"
                                 >
-                                  {contentOpen ? "Show less" : "Show full content"}
+                                  <span>Thought</span>
+                                  {thinkingOpen ? (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  )}
                                 </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
+                                {thinkingOpen && (
+                                  <div className="border-l-2 border-zinc-800 pl-3 text-xs text-zinc-400 whitespace-pre-wrap leading-relaxed">
+                                    {step.thinking}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {step.tool_calls.map((tc, tcIdx) => {
+                              const key = `${step.step_index}:${tcIdx}`;
+                              const isOpen = expandedTools.has(key);
+                              return (
+                                <div key={key} className="flex flex-col gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedTools((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(key)) next.delete(key);
+                                        else next.add(key);
+                                        return next;
+                                      })
+                                    }
+                                    className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors self-start"
+                                  >
+                                    <Wrench className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                                    <span className="font-mono">{tc.name}</span>
+                                    {isOpen ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                                    )}
+                                  </button>
+                                  {isOpen && (
+                                    <pre className="ml-5 p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-xs text-zinc-400 whitespace-pre-wrap font-mono overflow-x-auto">
+                                      {tc.payload_pretty}
+                                    </pre>
+                                  )}
+                                </div>
+                              );
+                            })}
+
+                            {step.content && (
+                              <div className="flex flex-col gap-1.5">
+                                <MarkdownView content={shownContent} />
+                                {isLong && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedContent((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(step.step_index))
+                                          next.delete(step.step_index);
+                                        else next.add(step.step_index);
+                                        return next;
+                                      })
+                                    }
+                                    className="self-start text-xs text-zinc-400 hover:text-zinc-200 underline decoration-zinc-700"
+                                  >
+                                    {contentOpen ? "Show less" : "Show full content"}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               ) : activeTab === "artifacts" ? (
-                <div className="flex-1 min-h-0 flex flex-col p-5 gap-3">
+                <div className="flex-1 min-h-0 flex flex-col p-6 gap-4">
                   {!detail || detail.artifacts.length === 0 ? (
                     <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
                       No artifacts or scratch files in this conversation.
@@ -634,16 +661,22 @@ export default function App() {
                             className={`px-2.5 py-1 rounded-md text-xs border border-white/[0.06] transition-colors ${
                               idx === selectedArtifactIdx
                                 ? "bg-zinc-800 text-zinc-100"
-                                : "bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                                : "bg-zinc-900/60 text-zinc-400 hover:text-zinc-200"
                             }`}
                           >
                             {art.name}
                           </button>
                         ))}
                       </div>
-                      <pre className="flex-1 min-h-0 overflow-y-auto p-4 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-sm text-zinc-100 whitespace-pre-wrap font-sans leading-relaxed select-text">
-                        {detail.artifacts[selectedArtifactIdx]?.content}
-                      </pre>
+                      <div className="flex-1 min-h-0 overflow-y-auto pr-2 select-text">
+                        <div className="max-w-3xl">
+                          <MarkdownView
+                            content={
+                              detail.artifacts[selectedArtifactIdx]?.content ?? ""
+                            }
+                          />
+                        </div>
+                      </div>
                     </>
                   )}
                 </div>
@@ -657,7 +690,7 @@ export default function App() {
                     detail.raw_lines.map((line, i) => (
                       <div
                         key={i}
-                        className="p-2.5 rounded-md bg-zinc-900/60 border border-white/[0.06] text-xs font-mono text-zinc-400 break-all"
+                        className="p-2.5 rounded-md bg-zinc-900/50 border border-white/[0.06] text-xs font-mono text-zinc-400 break-all"
                       >
                         <span className="text-zinc-600 mr-2">[{i + 1}]</span>
                         {line}
